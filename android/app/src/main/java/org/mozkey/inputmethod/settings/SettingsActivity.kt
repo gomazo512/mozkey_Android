@@ -80,6 +80,10 @@ class SettingsActivity : Activity() {
                 ) { checked ->
                     prefs.kanaLayout = if (checked) Prefs.KanaLayout.QWERTY else Prefs.KanaLayout.FLICK
                 },
+                ui.toggleRow(
+                    getString(R.string.settings_latin_variants), getString(R.string.settings_latin_variants_note),
+                    prefs.latinVariants,
+                ) { prefs.latinVariants = it },
                 flickSensitivityBlock(),
                 ui.toggleRow(
                     getString(R.string.settings_turn_flick), getString(R.string.settings_turn_flick_note),

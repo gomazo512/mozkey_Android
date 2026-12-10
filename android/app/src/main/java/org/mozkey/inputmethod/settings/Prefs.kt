@@ -18,6 +18,14 @@ class Prefs(context: Context) {
         get() = if (raw.getString(KEY_KANA_LAYOUT, "flick") == "qwerty") KanaLayout.QWERTY else KanaLayout.FLICK
         set(value) = raw.edit().putString(KEY_KANA_LAYOUT, if (value == KanaLayout.QWERTY) "qwerty" else "flick").apply()
 
+    /**
+     * Alphabet word variants (英字候補): while typing an alphabet word, offer its
+     * forms (Capitalized, UPPER, lower, full-width) in the candidate bar.
+     */
+    var latinVariants: Boolean
+        get() = raw.getBoolean(KEY_LATIN_VARIANTS, true)
+        set(value) = raw.edit().putBoolean(KEY_LATIN_VARIANTS, value).apply()
+
     var liveConversion: Boolean
         get() = raw.getBoolean(KEY_LIVE_CONVERSION, true)
         set(value) = raw.edit().putBoolean(KEY_LIVE_CONVERSION, value).apply()
@@ -178,6 +186,7 @@ class Prefs(context: Context) {
     companion object {
         private const val FILE = "mozkey"
         const val KEY_KANA_LAYOUT = "kana_layout"
+        const val KEY_LATIN_VARIANTS = "latin_variants"
         const val KEY_LIVE_CONVERSION = "live_conversion"
         const val KEY_ZENZ = "zenz"
         const val KEY_ZENZ_TIMEOUT = "zenz_timeout_msec"
