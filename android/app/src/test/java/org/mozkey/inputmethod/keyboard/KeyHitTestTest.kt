@@ -49,9 +49,9 @@ class KeyHitTestTest {
     @Test
     fun charAreaExcludesSpacerAndFunctionKeys() {
         val area = KeyHitTest.charArea(entries)
-        assertEquals(0f, area.left)
-        assertEquals(0f, area.top)
-        assertEquals(440f, area.right)
-        assertEquals(90f, area.bottom)
+        assertEquals(0f, area.left, 0f)
+        assertEquals(0f, area.top, 0f)
+        assertEquals(440f, area.right, 0f)
+        assertEquals(90f, area.bottom, 0f)
     }
 }

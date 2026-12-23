@@ -196,12 +196,12 @@ class Prefs(context: Context) {
         get() = raw.getBoolean(KEY_PHRASE_HISTORY, true)
         set(value) = raw.edit().putBoolean(KEY_PHRASE_HISTORY, value).apply()
 
-    /** Shows the key that switches to another input method (the globe key). */
     /** Split (two-thumb) layout on wide screens; only applies above 600dp width. */
     var splitKeyboard: Boolean
         get() = raw.getBoolean(KEY_SPLIT_KEYBOARD, true)
         set(value) = raw.edit().putBoolean(KEY_SPLIT_KEYBOARD, value).apply()
 
+    /** Shows the key that switches to another input method (the globe key). */
     var showImeSwitchKey: Boolean
         get() = raw.getBoolean(KEY_SHOW_IME_SWITCH_KEY, true)
         set(value) = raw.edit().putBoolean(KEY_SHOW_IME_SWITCH_KEY, value).apply()
