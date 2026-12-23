@@ -44,6 +44,11 @@ class Prefs(context: Context) {
         get() = raw.getInt(KEY_LIVE_DELAY, 0).coerceIn(0, 300)
         set(value) = raw.edit().putInt(KEY_LIVE_DELAY, value.coerceIn(0, 300)).apply()
 
+    /** Hold punctuation while composing instead of letting it force a commit. */
+    var holdPunctuation: Boolean
+        get() = raw.getBoolean(KEY_HOLD_PUNCTUATION, true)
+        set(value) = raw.edit().putBoolean(KEY_HOLD_PUNCTUATION, value).apply()
+
     var liveConversion: Boolean
         get() = raw.getBoolean(KEY_LIVE_CONVERSION, true)
         set(value) = raw.edit().putBoolean(KEY_LIVE_CONVERSION, value).apply()
@@ -207,6 +212,7 @@ class Prefs(context: Context) {
         const val KEY_LATIN_VARIANTS = "latin_variants"
         const val KEY_LONG_PRESS = "long_press_msec"
         const val KEY_LIVE_DELAY = "live_conversion_delay_msec"
+        const val KEY_HOLD_PUNCTUATION = "hold_punctuation"
         const val KEY_LIVE_CONVERSION = "live_conversion"
         const val KEY_COMMIT_UNDO = "commit_undo"
         const val KEY_ZENZ = "zenz"

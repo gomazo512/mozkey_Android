@@ -123,6 +123,10 @@ class SettingsActivity : Activity() {
                     prefs.splitKeyboard,
                 ) { prefs.splitKeyboard = it },
                 ui.toggleRow(getString(R.string.settings_haptic), null, prefs.haptic) { prefs.haptic = it },
+                ui.toggleRow(
+                    getString(R.string.settings_hold_punctuation), getString(R.string.settings_hold_punctuation_note),
+                    prefs.holdPunctuation,
+                ) { prefs.holdPunctuation = it },
                 longPressBlock(),
                 delayBlock(),
             )

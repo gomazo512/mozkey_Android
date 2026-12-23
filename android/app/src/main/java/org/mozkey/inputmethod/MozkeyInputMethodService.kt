@@ -74,6 +74,9 @@ class MozkeyInputMethodService :
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
 
+    /** Punctuation held while composing (句読点ホールド), appended after the commit. */
+    private val pendingPunctuation = StringBuilder()
+
     /** Left space, panel (candidate bar + keyboard) and right space of the input view. */
     private var dockViews: Array<View>? = null
 
@@ -472,7 +475,20 @@ class MozkeyInputMethodService :
 
     override fun onKey(action: KeyAction) {
         when (action) {
-            is KeyAction.MozcChar -> sendMozcKey(MozcMessages.charKey(action.code), isCharacter = true)
+            is KeyAction.MozcChar -> {
+                // Punctuation sent to Mozc force-commits the composition and
+                // discards the conversion. Hold it and append after commit.
+                val held = if (prefs.holdPunctuation && (hasComposition || inFlight > 0)) {
+                    heldPunctuation(action.code)
+                } else {
+                    null
+                }
+                if (held != null) {
+                    pendingPunctuation.append(held)
+                } else {
+                    sendMozcKey(MozcMessages.charKey(action.code), isCharacter = true)
+                }
+            }
             // Turn flick outputs: each code goes through Mozc in order, exactly as if typed.
             is KeyAction.MozcSequence ->
                 for (code in action.codes) sendMozcKey(MozcMessages.charKey(code), isCharacter = true)
@@ -481,6 +497,19 @@ class MozkeyInputMethodService :
             is KeyAction.Text -> commitDirect(action.text)
             is KeyAction.Function -> onFunctionKey(action.key)
         }
+    }
+
+    /**
+     * The punctuation character a Mozc key code stands for in the current kana
+     * layout, or null when the code is not punctuation. The same code means
+     * different punctuation per layout (flick ',' is 。, QWERTY ',' is 、), and
+     * the flick key's center/down codes ('#', '>') are not the characters
+     * themselves, so the held text is the label character, not the code.
+     */
+    private fun heldPunctuation(code: Int): String? = when (mode) {
+        KeyboardMode.KANA_FLICK -> FLICK_PUNCTUATION[code]
+        KeyboardMode.KANA_QWERTY -> QWERTY_PUNCTUATION[code]
+        else -> null
     }
 
     override fun onLongPress(action: KeyAction): Boolean {
@@ -781,6 +810,14 @@ class MozkeyInputMethodService :
             }
             if (committed) {
                 connection.commitText(output.result.value, 1)
+                if (!hasPreedit && pendingPunctuation.isNotEmpty()) {
+                    connection.commitText(pendingPunctuation.toString(), 1)
+                    pendingPunctuation.setLength(0)
+                    // The editor now ends with punctuation Mozc never saw, so its
+                    // undo stack no longer matches the text before the cursor.
+                    commitUndo.invalidate()
+                    lastUndoAvailable = false
+                }
             }
             if (hasPreedit) {
                 preeditBeforeCursor = showPreedit(connection, output.preedit)
@@ -1091,7 +1128,13 @@ class MozkeyInputMethodService :
     private fun abandonComposition(finishInEditor: Boolean) {
         cancelPendingCallback()
         val hadWork = hasComposition || inFlight > 0
-        if (finishInEditor && hadWork) currentInputConnection?.finishComposingText()
+        if (finishInEditor && hadWork) {
+            currentInputConnection?.finishComposingText()
+            if (pendingPunctuation.isNotEmpty()) {
+                currentInputConnection?.commitText(pendingPunctuation.toString(), 1)
+            }
+        }
+        pendingPunctuation.setLength(0)
         epoch++
         inFlight = 0
         hasComposition = false
@@ -1158,6 +1201,14 @@ class MozkeyInputMethodService :
 
         /** Candidate-bar description shown on history phrases. */
         private const val HISTORY_DESCRIPTION = "履歴"
+
+        /** Punctuation key codes of the 12-key flick layout (、。？！… = #,?!>). */
+        private val FLICK_PUNCTUATION = mapOf(
+            '#'.code to "、", ','.code to "。", '?'.code to "？", '!'.code to "！", '>'.code to "…",
+        )
+
+        /** Punctuation key codes of the kana QWERTY layout (、 and 。 keys). */
+        private val QWERTY_PUNCTUATION = mapOf(','.code to "、", '.'.code to "。")
 
         /** History candidates use reserved negative ids; Mozc's own ids are never negative. */
         private const val HISTORY_ID_BASE = -1_000_000
