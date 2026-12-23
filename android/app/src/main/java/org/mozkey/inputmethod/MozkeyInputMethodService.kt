@@ -34,6 +34,7 @@ import org.mozkey.inputmethod.engine.Diagnostics
 import org.mozkey.inputmethod.engine.EnterLongPress
 import org.mozkey.inputmethod.engine.MozcEngine
 import org.mozkey.inputmethod.engine.MozcMessages
+import org.mozkey.inputmethod.engine.PendingPunctuation
 import org.mozkey.inputmethod.engine.PhraseHistory
 import org.mozkey.inputmethod.keyboard.CandidateBarView
 import org.mozkey.inputmethod.keyboard.CandidatePacking
@@ -76,7 +77,7 @@ class MozkeyInputMethodService :
     private var candidateBar: CandidateBarView? = null
 
     /** Punctuation held while composing (句読点ホールド), appended after the commit. */
-    private val pendingPunctuation = StringBuilder()
+    private val pendingPunctuation = PendingPunctuation()
 
     /** Left space, panel (candidate bar + keyboard) and right space of the input view. */
     private var dockViews: Array<View>? = null
@@ -497,7 +498,7 @@ class MozkeyInputMethodService :
                     null
                 }
                 if (held != null) {
-                    pendingPunctuation.append(held)
+                    pendingPunctuation.hold(held)
                 } else {
                     sendMozcKey(MozcMessages.charKey(action.code), isCharacter = true)
                 }
@@ -793,6 +794,9 @@ class MozkeyInputMethodService :
         val connection = currentInputConnection
         val hasPreedit = output.hasPreedit() && output.preedit.segmentCount > 0
         val committed = output.hasResult() && output.result.type == Result.ResultType.STRING
+        // Held punctuation: appended after a final commit, discarded when the
+        // composition vanished without committing (see PendingPunctuation).
+        val appendPunctuation = pendingPunctuation.onOutput(committed, hasPreedit)
 
         // Phrase history learns from commits. The reading of the part that was
         // just committed precedes the reading of what is still being composed.
@@ -823,9 +827,8 @@ class MozkeyInputMethodService :
             }
             if (committed) {
                 connection.commitText(output.result.value, 1)
-                if (!hasPreedit && pendingPunctuation.isNotEmpty()) {
-                    connection.commitText(pendingPunctuation.toString(), 1)
-                    pendingPunctuation.setLength(0)
+                if (appendPunctuation != null) {
+                    connection.commitText(appendPunctuation, 1)
                     // The editor now ends with punctuation Mozc never saw, so its
                     // undo stack no longer matches the text before the cursor.
                     commitUndo.invalidate()
@@ -1095,8 +1098,10 @@ class MozkeyInputMethodService :
         // Count the reuse under the phrase's own reading, not the typed prefix.
         phraseHistory.record(entry.reading, entry.value)
         val connection = currentInputConnection
+        // Punctuation held during the composition goes after the phrase.
+        val punctuation = pendingPunctuation.drain()
         abandonComposition(finishInEditor = false)
-        connection?.commitText(entry.value, 1)
+        connection?.commitText(entry.value + punctuation, 1)
     }
 
     /**
@@ -1143,11 +1148,11 @@ class MozkeyInputMethodService :
         val hadWork = hasComposition || inFlight > 0
         if (finishInEditor && hadWork) {
             currentInputConnection?.finishComposingText()
-            if (pendingPunctuation.isNotEmpty()) {
-                currentInputConnection?.commitText(pendingPunctuation.toString(), 1)
+            if (!pendingPunctuation.isEmpty) {
+                currentInputConnection?.commitText(pendingPunctuation.drain(), 1)
             }
         }
-        pendingPunctuation.setLength(0)
+        pendingPunctuation.clear()
         epoch++
         inFlight = 0
         hasComposition = false
