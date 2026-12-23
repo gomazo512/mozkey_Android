@@ -1066,7 +1066,10 @@ class MozkeyInputMethodService :
                 Diagnostics.zenzCallbacks.incrementAndGet()
             else -> {}
         }
-        val delay = output.callback.delayMillisec.toLong().coerceIn(0L, 10_000L)
+        var delay = output.callback.delayMillisec.toLong().coerceIn(0L, 10_000L)
+        if (command.type == SessionCommand.CommandType.APPLY_LIVE_CONVERSION) {
+            delay += prefs.liveConversionDelayMsec
+        }
         val runnable = Runnable {
             pendingCallback = null
             sendSessionCommand(command)

@@ -124,6 +124,7 @@ class SettingsActivity : Activity() {
                 ) { prefs.splitKeyboard = it },
                 ui.toggleRow(getString(R.string.settings_haptic), null, prefs.haptic) { prefs.haptic = it },
                 longPressBlock(),
+                delayBlock(),
             )
         )
 
@@ -484,6 +485,28 @@ class SettingsActivity : Activity() {
      * Ten-step slider for how easily a touch turns into a flick. Further right is more
      * sensitive, i.e. a shorter threshold, so the steps run from the largest dp value down.
      */
+    /** Slider for the extra live-conversion delay, 0-300 ms in steps of 10. */
+    private fun delayBlock(): View {
+        val label = ui.label("")
+        fun show(ms: Int) { label.text = getString(R.string.settings_live_delay, ms) }
+        val slider = SeekBar(this).apply {
+            max = 30
+            progress = prefs.liveConversionDelayMsec / 10
+            minimumHeight = ui.dp(48f)
+            ui.tint(this)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                    show(progress * 10)
+                    if (fromUser) prefs.liveConversionDelayMsec = progress * 10
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar) {}
+            })
+        }
+        show(prefs.liveConversionDelayMsec)
+        return ui.block(label, slider)
+    }
+
     /** Slider for flick long-press detection, 200-1000 ms in steps of 50. */
     private fun longPressBlock(): View {
         val label = ui.label("")

@@ -39,6 +39,11 @@ class Prefs(context: Context) {
         get() = raw.getInt(KEY_LONG_PRESS, 500).coerceIn(200, 1000)
         set(value) = raw.edit().putInt(KEY_LONG_PRESS, value.coerceIn(200, 1000)).apply()
 
+    /** Extra delay before live conversion is applied, 0-300 ms. */
+    var liveConversionDelayMsec: Int
+        get() = raw.getInt(KEY_LIVE_DELAY, 0).coerceIn(0, 300)
+        set(value) = raw.edit().putInt(KEY_LIVE_DELAY, value.coerceIn(0, 300)).apply()
+
     var liveConversion: Boolean
         get() = raw.getBoolean(KEY_LIVE_CONVERSION, true)
         set(value) = raw.edit().putBoolean(KEY_LIVE_CONVERSION, value).apply()
@@ -201,6 +206,7 @@ class Prefs(context: Context) {
         const val KEY_KANA_LAYOUT = "kana_layout"
         const val KEY_LATIN_VARIANTS = "latin_variants"
         const val KEY_LONG_PRESS = "long_press_msec"
+        const val KEY_LIVE_DELAY = "live_conversion_delay_msec"
         const val KEY_LIVE_CONVERSION = "live_conversion"
         const val KEY_COMMIT_UNDO = "commit_undo"
         const val KEY_ZENZ = "zenz"

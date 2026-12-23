@@ -111,4 +111,5 @@
     <string name="settings_latin_variants">英字入力で大文字・全角の候補を出す</string>
     <string name="settings_latin_variants_note">入力中の単語の先頭大文字・全部大文字・全部小文字・全角を候補バーに出し、タップで置き換えます(パスワード欄では出しません)</string>
     <string name="settings_long_press">フリック長押し判定 %1$d ms</string>
+    <string name="settings_live_delay">ライブ変換の遅延 %1$d ms</string>
 </resources>
