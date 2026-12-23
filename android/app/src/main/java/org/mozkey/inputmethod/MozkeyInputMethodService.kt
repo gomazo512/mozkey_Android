@@ -46,6 +46,7 @@ import org.mozkey.inputmethod.keyboard.KeyboardView
 import org.mozkey.inputmethod.keyboard.LatinVariants
 import org.mozkey.inputmethod.keyboard.LatinWordTracker
 import org.mozkey.inputmethod.keyboard.Theme
+import org.mozkey.inputmethod.settings.KeyboardDock
 import org.mozkey.inputmethod.settings.Prefs
 import org.mozkey.inputmethod.zenz.ZenzManager
 import java.io.File
@@ -281,14 +282,22 @@ class MozkeyInputMethodService :
         return root
     }
 
+    /** The split (two-thumb) layout is in effect: wide screen and the setting on. */
+    private fun splitActive(): Boolean =
+        prefs.splitKeyboard && resources.configuration.screenWidthDp > 600
+
     /**
      * Applies the side dock setting to the current input view: only the layout
      * weights change, so the views are kept (no rebuild) and a change from the
-     * settings screen shows at once. The setting holds on every screen width.
+     * settings screen shows at once. While the split layout is in effect it
+     * wins and the dock is ignored (the panel, candidate bar included, stays
+     * full width); the dock applies again as soon as the screen narrows or
+     * the split setting is turned off.
      */
     private fun applyDock() {
         val views = dockViews ?: return
-        val weights = prefs.keyboardDock.weights(prefs.keyboardDockWidthPercent)
+        val dock = if (splitActive()) KeyboardDock.CENTER else prefs.keyboardDock
+        val weights = dock.weights(prefs.keyboardDockWidthPercent)
         views.forEachIndexed { index, view ->
             val params = view.layoutParams as LinearLayout.LayoutParams
             if (params.weight != weights[index]) {
@@ -460,7 +469,11 @@ class MozkeyInputMethodService :
                 keyboardView?.turnFlickEnabled = prefs.kanaFlickStyle == Prefs.KanaFlickStyle.TURN
             Prefs.KEY_TRIM_FLICK -> keyboardView?.trimFlickEnabled = prefs.trimFlick
             Prefs.KEY_TURN_NUMBERS -> keyboardView?.turnNumbersEnabled = prefs.turnNumbers
-            Prefs.KEY_SHOW_IME_SWITCH_KEY, Prefs.KEY_SPLIT_KEYBOARD -> updateKeyboard()
+            Prefs.KEY_SHOW_IME_SWITCH_KEY -> updateKeyboard()
+            Prefs.KEY_SPLIT_KEYBOARD -> {
+                updateKeyboard()
+                applyDock()
+            }
             Prefs.KEY_KEYBOARD_HEIGHT -> keyboardView?.heightScale = prefs.keyboardHeightPercent / 100f
             Prefs.KEY_KEYBOARD_DOCK, Prefs.KEY_KEYBOARD_DOCK_WIDTH -> applyDock()
             Prefs.KEY_ZENZ, Prefs.KEY_LIVE_CONVERSION -> {
@@ -1168,11 +1181,12 @@ class MozkeyInputMethodService :
         super.onConfigurationChanged(newConfig)
         // Fold open/close and rotation change the width the split layout keys off.
         updateKeyboard()
+        applyDock()
     }
 
     private fun updateKeyboard() {
         val keyboard = keyboardView ?: return
-        val split = prefs.splitKeyboard && resources.configuration.screenWidthDp > 600
+        val split = splitActive()
         keyboard.setLayout(KeyboardLayouts.forMode(mode, prefs.showImeSwitchKey, split))
         keyboard.setShifted(shift != ShiftState.OFF)
         keyboard.setCycleSegment(
