@@ -146,7 +146,9 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     private val sourceLocation = IntArray(2)
     private val ownLocation = IntArray(2)
 
-    private class PlacedKey(val key: Key, val rect: RectF)
+    private class PlacedKey(val key: Key, val rect: RectF) {
+        val entry = KeyHitTest.Entry(key, rect.left, rect.top, rect.right, rect.bottom)
+    }
 
     private class ActiveTouch(val pointerId: Int, val placed: PlacedKey, val downX: Float, val downY: Float) {
         /** -1 = center, otherwise Key.LEFT..Key.DOWN (or [TURN_OFF_CENTER] with [turn]). */
@@ -269,14 +271,9 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
             }
             top += rowHeight
         }
-        // Gaps between the character keys belong to the area as well.
-        val chars = placed.filter { !it.key.functional }
-        if (chars.isNotEmpty()) {
-            charArea = TrimTracker.Area(
-                chars.minOf { it.rect.left }, chars.minOf { it.rect.top },
-                chars.maxOf { it.rect.right }, chars.maxOf { it.rect.bottom },
-            )
-        }
+        // Gaps between the character keys belong to the area as well. The
+        // invisible split spacer is not a character key and does not extend it.
+        charArea = KeyHitTest.charArea(placed.map { it.entry })
     }
 
     private fun displayLabel(key: Key): String {
@@ -664,40 +661,20 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
         }
     }
 
-    private fun findKey(x: Float, y: Float): PlacedKey? {
-        var best: PlacedKey? = null
-        var bestDistance = Float.MAX_VALUE
-        for (item in placed) {
-            if (item.key.invisible) continue
-            val r = item.rect
-            // Distance to the key rectangle; touches in the gaps go to the nearest key.
-            val dx = if (x < r.left) r.left - x else if (x > r.right) x - r.right else 0f
-            val dy = if (y < r.top) r.top - y else if (y > r.bottom) y - r.bottom else 0f
-            val distance = dx * dx + dy * dy
-            if (distance < bestDistance) {
-                bestDistance = distance
-                best = item
-            }
-        }
-        return best
-    }
+    /**
+     * Nearest visible key; touches in the gaps go to the nearest key, but the
+     * invisible split spacer is a dead zone and hits nothing.
+     */
+    private fun findKey(x: Float, y: Float): PlacedKey? = hitTest(x, y, charOnly = false)
 
-    /** Nearest character (non-function) key, like [findKey]. */
-    private fun findCharKey(x: Float, y: Float): PlacedKey? {
-        var best: PlacedKey? = null
-        var bestDistance = Float.MAX_VALUE
-        for (item in placed) {
-            if (item.key.functional) continue
-            val r = item.rect
-            val dx = if (x < r.left) r.left - x else if (x > r.right) x - r.right else 0f
-            val dy = if (y < r.top) r.top - y else if (y > r.bottom) y - r.bottom else 0f
-            val distance = dx * dx + dy * dy
-            if (distance < bestDistance) {
-                bestDistance = distance
-                best = item
-            }
-        }
-        return best
+    /** Nearest character (non-function) key, like [findKey]; null over the spacer. */
+    private fun findCharKey(x: Float, y: Float): PlacedKey? = hitTest(x, y, charOnly = true)
+
+    private fun hitTest(x: Float, y: Float, charOnly: Boolean): PlacedKey? {
+        val entry = KeyHitTest.nearest(
+            placed.map { it.entry }, x, y, charOnly = charOnly, invisibleMargin = gap / 2,
+        ) ?: return null
+        return placed.first { it.entry === entry }
     }
 
     // ---------------------------------------------------------------- trim flick
@@ -763,7 +740,9 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     private fun finishExternalTrim(fire: Boolean) {
         val trim = externalTrim ?: return
         externalTrim = null
-        if (fire && trim.tracker.armed) fire(TurnTables.TRIM_ACTION)
+        if (fire && trim.tracker.armed && findCharKey(trim.tracker.x, trim.tracker.y) != null) {
+            fire(TurnTables.TRIM_ACTION)
+        }
         invalidate()
     }
 
@@ -876,9 +855,11 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
         timer.removeCallbacks(longPressRunnable)
         if (fire && !touch.consumed) {
             val turn = touch.turn
-            if (touch.trim?.armed == true) {
+            val trim = touch.trim
+            if (trim?.armed == true) {
                 // Released in the character area: "っ" instead of the function key.
-                fire(TurnTables.TRIM_ACTION)
+                // Over the split spacer nothing fires at all.
+                if (findCharKey(trim.x, trim.y) != null) fire(TurnTables.TRIM_ACTION)
             } else if (turn != null) {
                 fire(turn.release(releaseTime).action)
             } else {
