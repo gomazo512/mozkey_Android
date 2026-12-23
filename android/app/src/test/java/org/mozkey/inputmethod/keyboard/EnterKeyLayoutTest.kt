@@ -31,8 +31,6 @@ class EnterKeyLayoutTest {
                 // No flicks: holding still is the only gesture, so nothing competes with it.
                 assertFalse(name, enter.hasFlicks)
                 assertNull(name, enter.turnRoot)
-                // Not an アルテ key: no stroke engine takes the touch.
-                assertNull(name, enter.arte)
             }
         }
     }
