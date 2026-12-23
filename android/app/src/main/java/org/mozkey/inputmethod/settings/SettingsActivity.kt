@@ -123,6 +123,7 @@ class SettingsActivity : Activity() {
                     prefs.splitKeyboard,
                 ) { prefs.splitKeyboard = it },
                 ui.toggleRow(getString(R.string.settings_haptic), null, prefs.haptic) { prefs.haptic = it },
+                longPressBlock(),
             )
         )
 
@@ -483,6 +484,28 @@ class SettingsActivity : Activity() {
      * Ten-step slider for how easily a touch turns into a flick. Further right is more
      * sensitive, i.e. a shorter threshold, so the steps run from the largest dp value down.
      */
+    /** Slider for flick long-press detection, 200-1000 ms in steps of 50. */
+    private fun longPressBlock(): View {
+        val label = ui.label("")
+        fun show(ms: Int) { label.text = getString(R.string.settings_long_press, ms) }
+        val slider = SeekBar(this).apply {
+            max = 16
+            progress = (prefs.longPressMsec - 200) / 50
+            minimumHeight = ui.dp(48f)
+            ui.tint(this)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                    show(200 + progress * 50)
+                    if (fromUser) prefs.longPressMsec = 200 + progress * 50
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar) {}
+            })
+        }
+        show(prefs.longPressMsec)
+        return ui.block(label, slider)
+    }
+
     private fun flickSensitivityBlock(): View {
         val thresholds = Prefs.FLICK_THRESHOLDS_DP.reversedArray()
         val label = ui.label("")

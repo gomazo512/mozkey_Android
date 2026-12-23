@@ -32,7 +32,7 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
         fun onKey(action: KeyAction)
 
         /**
-         * Called once a release-fired key has been held (not flicked) for [LONG_PRESS_MS].
+         * Called once a release-fired key has been held (not flicked) for [longPressMs].
          * Returns true when the long press was handled and the key must not fire on
          * release (felt as a long-press haptic); false leaves the key a plain tap.
          */
@@ -41,6 +41,9 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
 
     var listener: Listener? = null
     var hapticEnabled = true
+
+    /** How long a key must be held (not flicked) to count as a long press. */
+    var longPressMs: Long = DEFAULT_LONG_PRESS_MS
 
     /** Shows the flick targets around a pressed flick key. */
     var flickPreviewEnabled = true
@@ -792,7 +795,7 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
                     touch.consumed = true
                     timer.postDelayed(repeatRunnable, REPEAT_START_MS)
                 } else {
-                    timer.postDelayed(longPressRunnable, LONG_PRESS_MS)
+                    timer.postDelayed(longPressRunnable, longPressMs)
                 }
                 invalidate()
             }
@@ -903,7 +906,7 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     companion object {
         private const val REPEAT_START_MS = 400L
         private const val REPEAT_INTERVAL_MS = 55L
-        private const val LONG_PRESS_MS = 500L
+        private const val DEFAULT_LONG_PRESS_MS = 500L
         const val DEFAULT_FLICK_THRESHOLD_DP = 18f
 
         /** [ActiveTouch.direction] of a turn flick touch that has left the center. */

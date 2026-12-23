@@ -34,6 +34,11 @@ class Prefs(context: Context) {
         get() = raw.getBoolean(KEY_COMMIT_UNDO, true)
         set(value) = raw.edit().putBoolean(KEY_COMMIT_UNDO, value).apply()
 
+    /** Long-press detection time for flick keys, 200-1000 ms. */
+    var longPressMsec: Int
+        get() = raw.getInt(KEY_LONG_PRESS, 500).coerceIn(200, 1000)
+        set(value) = raw.edit().putInt(KEY_LONG_PRESS, value.coerceIn(200, 1000)).apply()
+
     var liveConversion: Boolean
         get() = raw.getBoolean(KEY_LIVE_CONVERSION, true)
         set(value) = raw.edit().putBoolean(KEY_LIVE_CONVERSION, value).apply()
@@ -195,6 +200,7 @@ class Prefs(context: Context) {
         private const val FILE = "mozkey"
         const val KEY_KANA_LAYOUT = "kana_layout"
         const val KEY_LATIN_VARIANTS = "latin_variants"
+        const val KEY_LONG_PRESS = "long_press_msec"
         const val KEY_LIVE_CONVERSION = "live_conversion"
         const val KEY_COMMIT_UNDO = "commit_undo"
         const val KEY_ZENZ = "zenz"

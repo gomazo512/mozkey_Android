@@ -234,6 +234,7 @@ class MozkeyInputMethodService :
         val keyboard = KeyboardView(this)
         keyboard.listener = this
         keyboard.hapticEnabled = prefs.haptic
+        keyboard.longPressMs = prefs.longPressMsec.toLong()
         keyboard.heightScale = prefs.keyboardHeightPercent / 100f
         keyboard.flickPreviewEnabled = prefs.flickPreview
         keyboard.flickThresholdDp = prefs.flickThresholdDp.toFloat()
@@ -442,6 +443,7 @@ class MozkeyInputMethodService :
             Prefs.KEY_LATIN_VARIANTS -> resetLatinWord()
             Prefs.KEY_COMMIT_UNDO -> dropCommitUndo()
             Prefs.KEY_HAPTIC -> keyboardView?.hapticEnabled = prefs.haptic
+            Prefs.KEY_LONG_PRESS -> keyboardView?.longPressMs = prefs.longPressMsec.toLong()
             // Colors are read when the views are created, so build them again.
             // The candidate rows, row height and text size change the bar's height
             // and content, so likewise.
