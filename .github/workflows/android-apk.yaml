@@ -123,6 +123,23 @@ jobs:
       - name: Build APK
         run: gradle -p android --no-daemon :app:assembleRelease
 
+      # Signature / permission / version evidence for the test plan: the APK
+      # must carry the fixed debug key (installable over previous builds) and
+      # no extra permissions. Printed to the log; never fails the build.
+      - name: Report APK signature and permissions
+        run: |
+          apk=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          echo "APK: $apk"
+          sha256sum "$apk"
+          ls -l "$apk"
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          if [ -n "$build_tools" ]; then
+            "$build_tools/apksigner" verify --print-certs "$apk" || true
+            "$build_tools/aapt2" dump badging "$apk" | grep -E 'package:|uses-permission|sdkVersion|targetSdkVersion' || true
+          else
+            echo "build-tools not found; signature/permissions not reported"
+          fi
+
       - name: upload artifacts
         uses: actions/upload-artifact@v6
         with:
@@ -132,8 +149,10 @@ jobs:
 
   # Publishes the APK as a GitHub Release so it stays available after the
   # workflow artifact expires. Kept in its own job so that the build itself
-  # runs with a read-only token.
+  # runs with a read-only token. Manual dispatch only: a push builds and
+  # tests the APK as a workflow artifact, it does not publish a release.
   release:
+    if: github.event_name == 'workflow_dispatch'
     needs: apk
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -150,20 +169,20 @@ jobs:
       - name: create release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: android-build-${{ github.run_number }}
+          TAG: android-custom-build-${{ github.run_number }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          apk="mozkey-android-build-${{ github.run_number }}.apk"
+          apk="mozkey-android-custom-build-${{ github.run_number }}.apk"
           mv apk/*.apk "$apk"
           sha256sum "$apk" > "$apk.sha256"
           {
             echo "Mozkey for Android (Android 17 / targetSdk 37)."
             echo
             echo "- Commit: ${GITHUB_SHA}"
-            echo "- Signed with a per-build debug key: uninstall the previous build before installing this one."
+            echo "- Signed with the fixed debug key checked into the repo: installs over previous builds."
           } > notes.md
           gh release create "$TAG" "$apk" "$apk.sha256" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Mozkey for Android build ${{ github.run_number }}" \
+            --title "Mozkey for Android custom build ${{ github.run_number }}" \
             --notes-file notes.md
