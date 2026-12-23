@@ -3,6 +3,7 @@ package org.mozkey.inputmethod.keyboard
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
@@ -53,6 +54,16 @@ class KeyboardView(context: Context) : View(context) {
     private val placed = ArrayList<PlacedKey>()
 
     private var shifted = false
+
+    /** Which segment of the あ/A/1 cycle key is current: 0=あ, 1=A, 2=1, -1=none. */
+    private var cycleSegment = -1
+
+    fun setCycleSegment(value: Int) {
+        if (cycleSegment != value) {
+            cycleSegment = value
+            invalidate()
+        }
+    }
     private var enterLabel: String = KeyboardLayouts.LABEL_ENTER
     private var spaceLabel: String? = null
 
@@ -207,6 +218,7 @@ class KeyboardView(context: Context) : View(context) {
         val guide = flickPreviewEnabled
         for (item in placed) {
             val key = item.key
+            if (key.invisible) continue
             val rect = item.rect
             val pressed = touch != null && touch.placed === item
             val shiftOn = shifted && (key.action as? KeyAction.Function)?.key == FunctionKey.SHIFT
@@ -241,7 +253,11 @@ class KeyboardView(context: Context) : View(context) {
             val measured = labelPaint.measureText(label)
             if (measured > maxWidth) labelPaint.textSize = base * maxWidth / measured
             val baseline = rect.centerY() - (labelPaint.descent() + labelPaint.ascent()) / 2f
-            canvas.drawText(label, rect.centerX(), baseline, labelPaint)
+            if ((key.action as? KeyAction.Function)?.key == FunctionKey.MODE_CYCLE && !pressed) {
+                drawCycleLabel(canvas, rect, baseline)
+            } else {
+                canvas.drawText(label, rect.centerX(), baseline, labelPaint)
+            }
 
             if (key.hasFlicks && !pressed) drawFlickHints(canvas, key, rect)
         }
@@ -298,6 +314,24 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
+    /** Draws あ/A/1 with the current mode's segment bold in the accent color. */
+    private fun drawCycleLabel(canvas: Canvas, rect: RectF, baseline: Float) {
+        val segments = listOf("あ", "A", "1")
+        val widths = segments.map { labelPaint.measureText(it) }
+        var x = rect.centerX() - widths.sum() / 2f
+        val savedAlign = labelPaint.textAlign
+        labelPaint.textAlign = Paint.Align.LEFT
+        segments.forEachIndexed { index, segment ->
+            val current = index == cycleSegment
+            labelPaint.color = if (current) theme.accent else theme.hintText
+            labelPaint.typeface = if (current) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            canvas.drawText(segment, x, baseline, labelPaint)
+            x += widths[index]
+        }
+        labelPaint.typeface = Typeface.DEFAULT
+        labelPaint.textAlign = savedAlign
+    }
+
     private fun drawFlickHints(canvas: Canvas, key: Key, rect: RectF) {
         hintPaint.color = theme.hintText
         hintPaint.textSize = rect.height() * 0.17f
@@ -317,6 +351,7 @@ class KeyboardView(context: Context) : View(context) {
         var best: PlacedKey? = null
         var bestDistance = Float.MAX_VALUE
         for (item in placed) {
+            if (item.key.invisible) continue
             val r = item.rect
             // Distance to the key rectangle; touches in the gaps go to the nearest key.
             val dx = if (x < r.left) r.left - x else if (x > r.right) x - r.right else 0f

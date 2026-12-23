@@ -3,7 +3,7 @@ package org.mozkey.inputmethod.keyboard
 /** Keys that are handled by the IME service rather than typed as text. */
 enum class FunctionKey {
     BACKSPACE, ENTER, SPACE, LEFT, RIGHT,
-    MODE_KANA, MODE_ALPHABET, MODE_SYMBOL,
+    MODE_KANA, MODE_ALPHABET, MODE_SYMBOL, MODE_CYCLE,
     SHIFT, SYMBOL_PAGE, SWITCH_IME, NONE,
 }
 
@@ -30,6 +30,8 @@ class Key(
     val functional: Boolean = false,
     /** Fires on touch down and repeats while held. */
     val repeatable: Boolean = false,
+    /** Split-layout spacer: occupies width but is neither drawn nor touchable. */
+    val invisible: Boolean = false,
 ) {
     val hasFlicks: Boolean get() = flicks.any { it != null }
 
@@ -43,14 +45,19 @@ class Key(
 
 class KeyboardLayout(val rows: List<List<Key>>, val rowHeightDp: Float)
 
-enum class KeyboardMode { KANA_FLICK, KANA_QWERTY, ALPHABET, SYMBOL_1, SYMBOL_2 }
+enum class KeyboardMode { KANA_FLICK, KANA_QWERTY, ALPHABET, NUMBER, SYMBOL_1, SYMBOL_2 }
 
 object KeyboardLayouts {
 
-    fun forMode(mode: KeyboardMode, showSwitchKey: Boolean = true): KeyboardLayout = when (mode) {
-        KeyboardMode.KANA_FLICK -> kanaFlick(showSwitchKey)
-        KeyboardMode.KANA_QWERTY -> kanaQwerty(showSwitchKey)
-        KeyboardMode.ALPHABET -> alphabet
+    fun forMode(
+        mode: KeyboardMode,
+        showSwitchKey: Boolean = true,
+        split: Boolean = false,
+    ): KeyboardLayout = when (mode) {
+        KeyboardMode.KANA_FLICK -> if (split) kanaFlickSplit(showSwitchKey) else kanaFlick(showSwitchKey)
+        KeyboardMode.KANA_QWERTY -> if (split) kanaQwertySplit(showSwitchKey) else kanaQwerty(showSwitchKey)
+        KeyboardMode.ALPHABET -> if (split) alphabetSplit(showSwitchKey) else alphabet(showSwitchKey)
+        KeyboardMode.NUMBER -> if (split) numberSplit(showSwitchKey) else number(showSwitchKey)
         KeyboardMode.SYMBOL_1 -> symbols1(showSwitchKey)
         KeyboardMode.SYMBOL_2 -> symbols2(showSwitchKey)
     }
@@ -86,6 +93,20 @@ object KeyboardLayouts {
         return Key(labels[0].toString(), KeyAction.MozcChar(codes[0].code), flicks)
     }
 
+    /** A flick key whose center and flick targets commit text directly. */
+    private fun flickText(label: String, center: String, vararg flickLabels: String?): Key {
+        val flicks = flickLabels.map { if (it == null) null else Flick(it, KeyAction.Text(it)) }
+        return Key(label, KeyAction.Text(center), flicks)
+    }
+
+    /** The あ/A/1 mode-cycle key (kana -> alphabet -> number -> kana). */
+    private fun cycleKey(weight: Float = 1f) = fn(LABEL_CYCLE, FunctionKey.MODE_CYCLE, weight = weight)
+
+    /** Central blank of a split layout. */
+    private fun spacer(weight: Float = 2.5f) =
+        Key("", KeyAction.Function(FunctionKey.NONE), weight = weight, invisible = true)
+
+    const val LABEL_CYCLE = "あA1"
     const val LABEL_BACKSPACE = "⌫"
     const val LABEL_ENTER = "⏎"
     const val LABEL_SPACE = "空白"
@@ -118,7 +139,7 @@ object KeyboardLayouts {
                 fn(LABEL_SPACE, FunctionKey.SPACE),
             ),
             listOf(
-                fn("ABC", FunctionKey.MODE_ALPHABET),
+                cycleKey(),
                 Key("小゛゜", KeyAction.MozcChar('*'.code)),
                 flick("わをんー〜", "0+/-<"),
                 flick("、。？！…", "#,?!>"),
@@ -129,11 +150,12 @@ object KeyboardLayouts {
 
     // ---- かな (QWERTY ローマ字) -----------------------------------------------
     private fun kanaQwerty(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 48f,
+        rowHeightDp = 44f,
         rows = listOf(
+            textRow("1234567890"),
             "qwertyuiop".map { mozc(it.toString(), it) },
             "asdfghjkl".map { mozc(it.toString(), it) } + mozc("ー", '-'),
-            listOf(fn("ABC", FunctionKey.MODE_ALPHABET, weight = 1.5f)) +
+            listOf(cycleKey(weight = 1.5f)) +
                 "zxcvbnm".map { mozc(it.toString(), it) } +
                 fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.5f, repeatable = true),
             listOf(
@@ -150,16 +172,17 @@ object KeyboardLayouts {
     )
 
     // ---- 英字 (直接入力) -------------------------------------------------------
-    private val alphabet = KeyboardLayout(
-        rowHeightDp = 48f,
+    private fun alphabet(showSwitchKey: Boolean) = KeyboardLayout(
+        rowHeightDp = 44f,
         rows = listOf(
+            textRow("1234567890"),
             textRow("qwertyuiop"),
             textRow("asdfghjkl"),
             listOf(fn(LABEL_SHIFT, FunctionKey.SHIFT, weight = 1.5f)) +
                 textRow("zxcvbnm") +
                 fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.5f, repeatable = true),
             listOf(
-                fn("あ", FunctionKey.MODE_KANA, weight = 1.3f),
+                cycleKey(weight = 1.3f),
                 fn("記号", FunctionKey.MODE_SYMBOL, weight = 1.3f),
                 text(","),
                 fn("space", FunctionKey.SPACE, weight = 3.4f),
@@ -203,4 +226,181 @@ object KeyboardLayouts {
             symbolBottomRow(showSwitchKey),
         ),
     )
+    // ---- 数字 (テンキー・フリック記号) ------------------------------------------
+    private fun digitKey(digit: String): Key = when (digit) {
+        "1" -> flickText("1", "1", "☆", "♪", "→", null)
+        "2" -> flickText("2", "2", "¥", "$", "€", ":")
+        "3" -> flickText("3", "3", "%", "°", "#", "*")
+        "4" -> flickText("4", "4", "°", "*", "・", "+")
+        "5" -> flickText("5", "5", "+", "×", "÷", "=")
+        "6" -> flickText("6", "6", "<", "=", ">", "/")
+        "7" -> flickText("7", "7", "「", "」", ":", "(")
+        "8" -> flickText("8", "8", "テ", "々", "〆", ")")
+        "9" -> flickText("9", "9", "^", "|", "\\", "#")
+        else -> flickText("0", "0", "~", "…", "@", "*")
+    }
+
+    private fun number(showSwitchKey: Boolean) = KeyboardLayout(
+        rowHeightDp = 54f,
+        rows = listOf(
+            listOf(
+                switchKeySlot(showSwitchKey),
+                digitKey("1"), digitKey("2"), digitKey("3"),
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
+            ),
+            listOf(
+                fn("←", FunctionKey.LEFT, repeatable = true),
+                digitKey("4"), digitKey("5"), digitKey("6"),
+                fn("→", FunctionKey.RIGHT, repeatable = true),
+            ),
+            listOf(
+                flickText("!?#", "!", "?", "#", null, null),
+                digitKey("7"), digitKey("8"), digitKey("9"),
+                fn(LABEL_SPACE, FunctionKey.SPACE),
+            ),
+            listOf(
+                cycleKey(),
+                flickText("()[]", "(", ")", "[", "]", null),
+                digitKey("0"),
+                flickText(".,-/", ".", ",", "-", "/", null),
+                fn(LABEL_ENTER, FunctionKey.ENTER),
+            ),
+        ),
+    )
+
+    // ---- 分割レイアウト (タブレットモード) ---------------------------------------
+    // Central invisible spacer; both thumbs keep their own key block, with the
+    // boundary keys duplicated on both sides like Gboard's split keyboard.
+
+    private fun kanaFlickSplit(showSwitchKey: Boolean) = KeyboardLayout(
+        rowHeightDp = 54f,
+        rows = listOf(
+            listOf(
+                switchKeySlot(showSwitchKey),
+                flick("あいうえお", "1_;:@"),
+                flick("かきくけこ", "2abc|"),
+                flick("さしすせそ", "3def~"),
+                spacer(),
+                flick("あいうえお", "1_;:@"),
+                flick("かきくけこ", "2abc|"),
+                flick("さしすせそ", "3def~"),
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
+            ),
+            listOf(
+                fn("←", FunctionKey.LEFT, repeatable = true),
+                flick("たちつてと", "4ghi$"),
+                flick("なにぬねの", "5jkl%"),
+                flick("はひふへほ", "6mno&"),
+                spacer(),
+                flick("たちつてと", "4ghi$"),
+                flick("なにぬねの", "5jkl%"),
+                flick("はひふへほ", "6mno&"),
+                fn("→", FunctionKey.RIGHT, repeatable = true),
+            ),
+            listOf(
+                fn("記号", FunctionKey.MODE_SYMBOL),
+                flick("まみむめも", "7pqrs"),
+                flick("や(ゆ)よ", "8tuv^"),
+                flick("らりるれろ", "9wxyz"),
+                spacer(),
+                flick("まみむめも", "7pqrs"),
+                flick("や(ゆ)よ", "8tuv^"),
+                flick("らりるれろ", "9wxyz"),
+                fn(LABEL_SPACE, FunctionKey.SPACE),
+            ),
+            listOf(
+                cycleKey(),
+                Key("小゛゜", KeyAction.MozcChar('*'.code)),
+                flick("わをんー〜", "0+/-<"),
+                flick("、。？！…", "#,?!>"),
+                spacer(),
+                switchKeySlot(showSwitchKey),
+                flick("わをんー〜", "0+/-<"),
+                flick("、。？！…", "#,?!>"),
+                fn(LABEL_ENTER, FunctionKey.ENTER),
+            ),
+        ),
+    )
+
+    private fun numberSplit(showSwitchKey: Boolean) = KeyboardLayout(
+        rowHeightDp = 54f,
+        rows = listOf(
+            listOf(
+                text("-"), text("+"), text("*"), text("/"),
+                spacer(),
+                digitKey("1"), digitKey("2"), digitKey("3"), text("%"),
+            ),
+            listOf(
+                text("("), text(")"), text("{"), text("}"),
+                spacer(),
+                digitKey("4"), digitKey("5"), digitKey("6"), text("="),
+            ),
+            listOf(
+                text("√"), text("π"), text("×"), text("÷"),
+                spacer(),
+                digitKey("7"), digitKey("8"), digitKey("9"),
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
+            ),
+            listOf(
+                cycleKey(), text(","),
+                flickText("!?#", "!", "?", "#", null, null),
+                fn(LABEL_SPACE, FunctionKey.SPACE),
+                spacer(),
+                fn(LABEL_SPACE, FunctionKey.SPACE),
+                digitKey("0"), text("."),
+                fn(LABEL_ENTER, FunctionKey.ENTER),
+            ),
+        ),
+    )
+
+    private fun kanaQwertySplit(showSwitchKey: Boolean) = KeyboardLayout(
+        rowHeightDp = 44f,
+        rows = listOf(
+            textRow("12345") + spacer() + textRow("67890"),
+            "qwert".map { mozc(it.toString(), it) } + spacer() +
+                "yuiop".map { mozc(it.toString(), it) },
+            "asdfg".map { mozc(it.toString(), it) } + spacer() +
+                "ghjkl".map { mozc(it.toString(), it) } + mozc("ー", '-', weight = 0.7f),
+            listOf(cycleKey()) + "zxcv".map { mozc(it.toString(), it) } + spacer() +
+                "vbnm".map { mozc(it.toString(), it) } +
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
+            listOf(
+                fn("記号", FunctionKey.MODE_SYMBOL),
+                switchKeySlot(showSwitchKey),
+                mozc("、", ','),
+                fn(LABEL_SPACE, FunctionKey.SPACE, weight = 1.8f),
+                spacer(),
+                fn(LABEL_SPACE, FunctionKey.SPACE, weight = 1.8f),
+                mozc("。", '.'),
+                fn("←", FunctionKey.LEFT, repeatable = true),
+                fn("→", FunctionKey.RIGHT, repeatable = true),
+                fn(LABEL_ENTER, FunctionKey.ENTER),
+            ),
+        ),
+    )
+
+    private fun alphabetSplit(showSwitchKey: Boolean) = KeyboardLayout(
+        rowHeightDp = 44f,
+        rows = listOf(
+            textRow("12345") + spacer() + textRow("67890"),
+            textRow("qwert") + spacer() + textRow("yuiop"),
+            textRow("asdfg") + spacer() + textRow("ghjkl"),
+            listOf(fn(LABEL_SHIFT, FunctionKey.SHIFT)) + textRow("zxcv") + spacer() +
+                textRow("vbnm") +
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
+            listOf(
+                cycleKey(),
+                fn("記号", FunctionKey.MODE_SYMBOL),
+                text(","),
+                fn("space", FunctionKey.SPACE, weight = 1.8f),
+                spacer(),
+                fn("space", FunctionKey.SPACE, weight = 1.8f),
+                text("."),
+                fn("←", FunctionKey.LEFT, repeatable = true),
+                fn("→", FunctionKey.RIGHT, repeatable = true),
+                fn(LABEL_ENTER, FunctionKey.ENTER),
+            ),
+        ),
+    )
+
 }

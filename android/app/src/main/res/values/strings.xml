@@ -29,6 +29,8 @@
     <string name="settings_phrase_history_note">以前に確定した文を、よみの先頭一致で候補に出します</string>
     <string name="settings_show_ime_switch_key">IME切り替えキーを表示</string>
     <string name="settings_show_ime_switch_key_note">🌐キーで他のキーボードへ切り替えます</string>
+    <string name="settings_split_keyboard">分割キーボード(タブレットモード)</string>
+    <string name="settings_split_keyboard_note">画面幅が広いとき、左右に分かれた両手持ち配置にします</string>
     <string name="settings_haptic">キー入力時に振動する</string>
 
     <string name="settings_dictionary">辞書</string>

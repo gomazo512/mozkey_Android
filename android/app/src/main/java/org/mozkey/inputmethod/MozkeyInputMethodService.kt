@@ -1,6 +1,7 @@
 package org.mozkey.inputmethod
 
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -213,7 +214,7 @@ class MozkeyInputMethodService :
         mode = when {
             inputClass == InputType.TYPE_CLASS_NUMBER ||
                 inputClass == InputType.TYPE_CLASS_PHONE ||
-                inputClass == InputType.TYPE_CLASS_DATETIME -> KeyboardMode.SYMBOL_1
+                inputClass == InputType.TYPE_CLASS_DATETIME -> KeyboardMode.NUMBER
             fieldIsPassword ||
                 variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
                 variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
@@ -331,7 +332,7 @@ class MozkeyInputMethodService :
             // Colors are read when the views are created, so build them again.
             Prefs.KEY_KEYBOARD_THEME, Prefs.KEY_KEY_BORDERS -> setInputView(onCreateInputView())
             Prefs.KEY_FLICK_PREVIEW -> keyboardView?.flickPreviewEnabled = prefs.flickPreview
-            Prefs.KEY_SHOW_IME_SWITCH_KEY -> updateKeyboard()
+            Prefs.KEY_SHOW_IME_SWITCH_KEY, Prefs.KEY_SPLIT_KEYBOARD -> updateKeyboard()
             Prefs.KEY_KEYBOARD_HEIGHT -> keyboardView?.heightScale = prefs.keyboardHeightPercent / 100f
             Prefs.KEY_ZENZ, Prefs.KEY_LIVE_CONVERSION -> {
                 if (prefs.zenz && prefs.liveConversion) maybeLoadZenz() else releaseZenz()
@@ -386,6 +387,13 @@ class MozkeyInputMethodService :
             FunctionKey.MODE_KANA -> switchMode(kanaMode())
             FunctionKey.MODE_ALPHABET -> switchMode(KeyboardMode.ALPHABET)
             FunctionKey.MODE_SYMBOL -> switchMode(KeyboardMode.SYMBOL_1)
+            FunctionKey.MODE_CYCLE -> switchMode(
+                when {
+                    isKanaMode -> KeyboardMode.ALPHABET
+                    mode == KeyboardMode.ALPHABET -> KeyboardMode.NUMBER
+                    else -> kanaMode()
+                }
+            )
             FunctionKey.SYMBOL_PAGE ->
                 switchMode(if (mode == KeyboardMode.SYMBOL_1) KeyboardMode.SYMBOL_2 else KeyboardMode.SYMBOL_1)
             FunctionKey.SHIFT -> {
@@ -737,10 +745,25 @@ class MozkeyInputMethodService :
 
     // ---------------------------------------------------------------------- UI
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Fold open/close and rotation change the width the split layout keys off.
+        updateKeyboard()
+    }
+
     private fun updateKeyboard() {
         val keyboard = keyboardView ?: return
-        keyboard.setLayout(KeyboardLayouts.forMode(mode, prefs.showImeSwitchKey))
+        val split = prefs.splitKeyboard && resources.configuration.screenWidthDp > 600
+        keyboard.setLayout(KeyboardLayouts.forMode(mode, prefs.showImeSwitchKey, split))
         keyboard.setShifted(shift != ShiftState.OFF)
+        keyboard.setCycleSegment(
+            when {
+                isKanaMode -> 0
+                mode == KeyboardMode.ALPHABET -> 1
+                mode == KeyboardMode.NUMBER -> 2
+                else -> -1
+            }
+        )
         updateDynamicLabels()
     }
 

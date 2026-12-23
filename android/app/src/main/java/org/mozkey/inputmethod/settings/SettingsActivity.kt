@@ -88,6 +88,10 @@ class SettingsActivity : Activity() {
                     getString(R.string.settings_show_ime_switch_key), getString(R.string.settings_show_ime_switch_key_note),
                     prefs.showImeSwitchKey,
                 ) { prefs.showImeSwitchKey = it },
+                ui.toggleRow(
+                    getString(R.string.settings_split_keyboard), getString(R.string.settings_split_keyboard_note),
+                    prefs.splitKeyboard,
+                ) { prefs.splitKeyboard = it },
                 ui.toggleRow(getString(R.string.settings_haptic), null, prefs.haptic) { prefs.haptic = it },
             )
         )

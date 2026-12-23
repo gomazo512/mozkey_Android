@@ -66,6 +66,11 @@ class Prefs(context: Context) {
         set(value) = raw.edit().putBoolean(KEY_PHRASE_HISTORY, value).apply()
 
     /** Shows the key that switches to another input method (the globe key). */
+    /** Split (two-thumb) layout on wide screens; only applies above 600dp width. */
+    var splitKeyboard: Boolean
+        get() = raw.getBoolean(KEY_SPLIT_KEYBOARD, true)
+        set(value) = raw.edit().putBoolean(KEY_SPLIT_KEYBOARD, value).apply()
+
     var showImeSwitchKey: Boolean
         get() = raw.getBoolean(KEY_SHOW_IME_SWITCH_KEY, true)
         set(value) = raw.edit().putBoolean(KEY_SHOW_IME_SWITCH_KEY, value).apply()
@@ -80,6 +85,7 @@ class Prefs(context: Context) {
         const val KEY_INCOGNITO = "incognito"
         const val KEY_PHRASE_HISTORY = "phrase_history"
         const val KEY_SHOW_IME_SWITCH_KEY = "show_ime_switch_key"
+        const val KEY_SPLIT_KEYBOARD = "split_keyboard"
         const val KEY_KEYBOARD_HEIGHT = "keyboard_height_percent"
         const val KEY_FLICK_PREVIEW = "flick_preview"
         const val KEY_KEYBOARD_THEME = "keyboard_theme"
