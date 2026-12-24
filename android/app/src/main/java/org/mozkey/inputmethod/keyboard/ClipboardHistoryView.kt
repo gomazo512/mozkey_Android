@@ -56,7 +56,7 @@ class ClipboardHistoryView(context: Context) : LinearLayout(context) {
             dividerHeight = 1
             divider = ColorDrawable(theme.divider)
             setOnItemClickListener { _, _, position, _ ->
-                val entry = adapter.entries.getOrNull(position) ?: return@setOnItemClickListener
+                val entry = this@ClipboardHistoryView.adapter.entries.getOrNull(position) ?: return@setOnItemClickListener
                 if (hapticEnabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 onPaste?.invoke(entry.text)
             }

@@ -87,7 +87,7 @@ class EmojiPickerView(context: Context) : LinearLayout(context) {
             setPadding(dp(4f).toInt(), dp(2f).toInt(), dp(4f).toInt(), dp(2f).toInt())
             clipToPadding = false
             setOnItemClickListener { _, _, position, _ ->
-                val item = adapter.items.getOrNull(position) ?: return@setOnItemClickListener
+                val item = this@EmojiPickerView.adapter.items.getOrNull(position) ?: return@setOnItemClickListener
                 if (hapticEnabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 onEmoji?.invoke(item)
             }
