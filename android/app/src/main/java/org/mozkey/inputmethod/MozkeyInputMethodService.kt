@@ -1350,7 +1350,7 @@ class MozkeyInputMethodService :
     }
 
     private fun openEmojiPicker() {
-        // The composition (if any) stays: あいう comes back to it, and
+        // The composition (if any) stays: ← comes back to it, and
         // tapping an emoji commits it first (commitDirect).
         panelState = Panel.EMOJI
         emojiPicker?.show(RecentEmojis.parse(prefs.recentEmojiText))

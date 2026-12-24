@@ -16,8 +16,9 @@ import android.widget.TextView
 /**
  * The clipboard history panel that replaces the keyboard area at the
  * same height (the candidate bar stays above it), like the emoji
- * picker: あいう back to the keyboard, the history list (pinned first),
- * and 全削除. Tapping an item pastes it; 📌 pins or unpins it (pinned
+ * picker: ← back to the keyboard at the top left (like Gboard), the
+ * history list (pinned first), and 全削除. Tapping an item pastes it;
+ * 📌 pins or unpins it (pinned
  * items survive the one-hour expiry); ✕ deletes it.
  */
 class ClipboardHistoryView(context: Context) : LinearLayout(context) {
@@ -39,8 +40,8 @@ class ClipboardHistoryView(context: Context) : LinearLayout(context) {
         setBackgroundColor(theme.background)
 
         val header = LinearLayout(context).apply { orientation = HORIZONTAL }
-        header.addView(headerButton("あいう", "キーボードに戻る") { onBack?.invoke() },
-            LayoutParams(dp(84f), ViewGroup.LayoutParams.MATCH_PARENT))
+        header.addView(headerButton("←", "キーボードに戻る") { onBack?.invoke() },
+            LayoutParams(dp(56f), ViewGroup.LayoutParams.MATCH_PARENT))
         header.addView(TextView(context).apply {
             text = "クリップボード"
             textSize = 15f

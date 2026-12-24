@@ -20,8 +20,8 @@ import android.widget.TextView
 /**
  * The emoji picker that replaces the keyboard area (the candidate bar
  * stays above it, so the input view's total height does not change):
- * category tabs on top, a scrolling grid in the middle, and あいう
- * (back to kana) plus ⌫ at the bottom, like Gboard. The grid's column
+ * ← (back to kana) and the category tabs on top, a scrolling grid in
+ * the middle, and ⌫ at the bottom, like Gboard. The grid's column
  * count follows the width, so the split (wide) screen shows more per row.
  */
 class EmojiPickerView(context: Context) : LinearLayout(context) {
@@ -78,7 +78,22 @@ class EmojiPickerView(context: Context) : LinearLayout(context) {
             addView(tabRow, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        addView(tabScroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40f).toInt()))
+        val top = LinearLayout(context).apply { orientation = HORIZONTAL }
+        val back = TextView(context).apply {
+            text = "←"
+            textSize = 20f
+            setTextColor(theme.text)
+            gravity = Gravity.CENTER
+            isClickable = true
+            contentDescription = "キーボードに戻る"
+            setOnClickListener {
+                if (hapticEnabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                onBack?.invoke()
+            }
+        }
+        top.addView(back, LayoutParams(dp(56f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        top.addView(tabScroll, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40f).toInt()))
 
         grid = GridView(context).apply {
             adapter = this@EmojiPickerView.adapter
@@ -95,19 +110,6 @@ class EmojiPickerView(context: Context) : LinearLayout(context) {
         addView(grid, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         val bottom = LinearLayout(context).apply { orientation = HORIZONTAL }
-        val back = TextView(context).apply {
-            text = "あいう"
-            textSize = 16f
-            setTextColor(theme.text)
-            gravity = Gravity.CENTER
-            isClickable = true
-            contentDescription = "ひらがな入力に戻る"
-            setOnClickListener {
-                if (hapticEnabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                onBack?.invoke()
-            }
-        }
-        bottom.addView(back, LayoutParams(dp(84f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         centerLabel = TextView(context).apply {
             textSize = 13f
             setTextColor(theme.hintText)
