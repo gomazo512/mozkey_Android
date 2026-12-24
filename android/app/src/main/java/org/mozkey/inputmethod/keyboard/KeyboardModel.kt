@@ -479,6 +479,21 @@ object KeyboardLayouts {
         ),
     )
 
+    /**
+     * Bottom row of a split QWERTY layout, Gboard-style: one wide space in the
+     * middle instead of a duplicated pair. The row's total weight matches the
+     * old bottom row (13.1), so every other row keeps its exact geometry and
+     * the central spacer stays 2.5 wide; the space spans roughly 28%..66% of
+     * the width, as measured on Gboard, so both thumbs reach its edges.
+     */
+    private fun qwertySplitBottomRow(left: List<Key>, comma: Key, spaceLabel: String, period: Key) =
+        left + comma +
+            fn(spaceLabel, FunctionKey.SPACE, weight = 5.0f) +
+            period +
+            fn("←", FunctionKey.LEFT, weight = 1.05f, repeatable = true) +
+            fn("→", FunctionKey.RIGHT, weight = 1.05f, repeatable = true) +
+            fn(LABEL_ENTER, FunctionKey.ENTER, weight = 1.35f)
+
     private fun kanaQwertySplit(showSwitchKey: Boolean) = KeyboardLayout(
         rowHeightDp = 44f,
         rows = listOf(
@@ -487,20 +502,22 @@ object KeyboardLayouts {
                 "yuiop".map { mozc(it.toString(), it) },
             "asdfg".map { mozc(it.toString(), it) } + spacer() +
                 "ghjkl".map { mozc(it.toString(), it) } + mozc("ー", '-', weight = 0.7f),
-            listOf(cycleKey()) + "zxcv".map { mozc(it.toString(), it) } + spacer() +
-                "vbnm".map { mozc(it.toString(), it) } +
-                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
-            listOf(
-                fn("記号", FunctionKey.MODE_SYMBOL),
-                switchKeySlot(showSwitchKey),
-                mozc("、", ','),
-                fn(LABEL_SPACE, FunctionKey.SPACE, weight = 1.8f),
-                spacer(),
-                fn(LABEL_SPACE, FunctionKey.SPACE, weight = 1.8f),
-                mozc("。", '.'),
-                fn("←", FunctionKey.LEFT, repeatable = true),
-                fn("→", FunctionKey.RIGHT, repeatable = true),
-                fn(LABEL_ENTER, FunctionKey.ENTER),
+            // あA1 / ⌫ about 1.4x the letter keys, inside the same block
+            // width: the inner v/b boundary does not move.
+            listOf(cycleKey(weight = 1.3f)) +
+                "zxcv".map { mozc(it.toString(), it, weight = 0.925f) } + spacer() +
+                "vbnm".map { mozc(it.toString(), it, weight = 0.925f) } +
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.3f, repeatable = true),
+            qwertySplitBottomRow(
+                left = listOf(
+                    fn("記号", FunctionKey.MODE_SYMBOL, weight = 1.2f),
+                    switchKeySlot(showSwitchKey).let {
+                        Key(it.label, it.action, weight = 1.2f, functional = it.functional)
+                    },
+                ),
+                comma = mozc("、", ',', weight = 1.2f),
+                spaceLabel = LABEL_SPACE,
+                period = mozc("。", '.', weight = 1.05f),
             ),
         ),
     )
@@ -511,20 +528,20 @@ object KeyboardLayouts {
             textRow("12345") + spacer() + textRow("67890"),
             textRow("qwert") + spacer() + textRow("yuiop"),
             textRow("asdfg") + spacer() + textRow("ghjkl"),
-            listOf(fn(LABEL_SHIFT, FunctionKey.SHIFT)) + textRow("zxcv") + spacer() +
-                textRow("vbnm") +
-                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
-            listOf(
-                cycleKey(),
-                fn("記号", FunctionKey.MODE_SYMBOL),
-                text(","),
-                fn("space", FunctionKey.SPACE, weight = 1.8f),
-                spacer(),
-                fn("space", FunctionKey.SPACE, weight = 1.8f),
-                text("."),
-                fn("←", FunctionKey.LEFT, repeatable = true),
-                fn("→", FunctionKey.RIGHT, repeatable = true),
-                fn(LABEL_ENTER, FunctionKey.ENTER),
+            // Shift / ⌫ about 1.4x the letter keys, inside the same block
+            // width: the inner v/b boundary does not move.
+            listOf(fn(LABEL_SHIFT, FunctionKey.SHIFT, weight = 1.3f)) +
+                "zxcv".map { text(it.toString(), weight = 0.925f) } + spacer() +
+                "vbnm".map { text(it.toString(), weight = 0.925f) } +
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.3f, repeatable = true),
+            qwertySplitBottomRow(
+                left = listOf(
+                    cycleKey(weight = 1.2f),
+                    fn("記号", FunctionKey.MODE_SYMBOL, weight = 1.2f),
+                ),
+                comma = text(",", weight = 1.2f),
+                spaceLabel = "space",
+                period = text(".", weight = 1.05f),
             ),
         ),
     )
