@@ -572,13 +572,18 @@ object KeyboardLayouts {
      * enter. Total weight 12.5 matches the rows above, so their geometry
      * (and the 2.5 central spacer) is unchanged.
      */
+    // Same bottom-row geometry as the split QWERTY layout: the space's
+    // right side is shortened to keep the cursor arrows, total weight
+    // stays 12.5 so the rows above keep their exact geometry.
     private fun symbolBottomRowSplit() = listOf(
-        fn("あいう", FunctionKey.MODE_KANA, weight = 1.4f),
-        text(",", weight = 1.4f),
-        fn("1234", FunctionKey.MODE_NUMBER, weight = 1.4f),
-        fn("space", FunctionKey.SPACE, weight = 5.2f),
-        text(".", weight = 1.4f),
-        fn(LABEL_ENTER, FunctionKey.ENTER, weight = 1.7f),
+        fn("あいう", FunctionKey.MODE_KANA, weight = 1.2f),
+        text(",", weight = 1.2f),
+        fn("1234", FunctionKey.MODE_NUMBER, weight = 1.2f),
+        fn("space", FunctionKey.SPACE, weight = 4.4f),
+        text(".", weight = 1.05f),
+        fn("←", FunctionKey.LEFT, weight = 1.05f, repeatable = true),
+        fn("→", FunctionKey.RIGHT, weight = 1.05f, repeatable = true),
+        fn(LABEL_ENTER, FunctionKey.ENTER, weight = 1.35f),
     )
 
     // Split symbol page 1 follows Gboard's split symbol layout. Symbols

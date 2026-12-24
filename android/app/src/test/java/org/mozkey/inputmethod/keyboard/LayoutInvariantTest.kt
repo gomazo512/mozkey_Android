@@ -96,15 +96,18 @@ class LayoutInvariantTest {
         assertEquals(5.0, row.take(spacerIndex).sumOf { it.weight.toDouble() }, 0.001)
         assertEquals(5.0, row.drop(spacerIndex + 1).sumOf { it.weight.toDouble() }, 0.001)
         // Bottom row: あいう / comma / 1234 / one central space / period /
-        // enter, total weight matching the rows above.
+        // arrows / enter, total weight matching the rows above.
         for (mode in listOf(KeyboardMode.SYMBOL_1, KeyboardMode.SYMBOL_2)) {
             val split = KeyboardLayouts.forMode(mode, split = true)
             val bottom = split.rows.last()
-            assertEquals("$mode", listOf("あいう", ",", "1234", "space", ".", "⏎"),
+            assertEquals("$mode",
+                listOf("あいう", ",", "1234", "space", ".", "←", "→", "⏎"),
                 bottom.map { it.label })
             assertEquals("$mode", 1, functionKeys(split, FunctionKey.SPACE))
             assertEquals("$mode", 1, functionKeys(split, FunctionKey.MODE_KANA))
             assertEquals("$mode", 1, functionKeys(split, FunctionKey.MODE_NUMBER))
+            assertEquals("$mode", 1, functionKeys(split, FunctionKey.LEFT))
+            assertEquals("$mode", 1, functionKeys(split, FunctionKey.RIGHT))
             assertEquals("$mode", 12.5, bottom.sumOf { it.weight.toDouble() }, 0.001)
         }
         // Page 2 keeps its symbols and gains 、。 from the old page 1.
