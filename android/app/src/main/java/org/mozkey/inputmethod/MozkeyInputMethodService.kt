@@ -1208,6 +1208,8 @@ class MozkeyInputMethodService :
     private fun updateDynamicLabels() {
         val keyboard = keyboardView ?: return
         keyboard.setEnterLabel(if (hasComposition) "確定" else enterLabel)
+        // Split kana: the right 🌐 is 小゛゜ while composing, 🌐 again after commit.
+        keyboard.setComposing(hasComposition)
         keyboard.setSpaceLabel(if (hasComposition && isKanaMode) "変換" else null)
     }
 

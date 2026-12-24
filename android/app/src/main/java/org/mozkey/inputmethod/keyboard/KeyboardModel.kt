@@ -150,6 +150,12 @@ class Key(
      * tree (わ), so such a key keeps the plain flick.
      */
     val turnRootWithoutNumbers: TurnNode? = turnRoot,
+    /**
+     * Key shown and fired instead of this one while a composition is in
+     * progress (the split kana layout's right 🌐 becomes 小゛゜, like Gboard).
+     * Geometry is this key's; only label, colour and action come from the alt.
+     */
+    val composingAlt: Key? = null,
 ) {
     val hasFlicks: Boolean get() = flicks.any { it != null }
 
@@ -222,6 +228,9 @@ object KeyboardLayouts {
         return Key(label, KeyAction.Text(center), flicks)
     }
 
+    /** The 小゛゜ key of the 12-key kana layout. */
+    private fun smallDakutenKey() = Key(LABEL_SMALL_DAKUTEN, KeyAction.MozcChar('*'.code))
+
     /** The あ/A/1 mode-cycle key (kana -> alphabet -> number -> kana). */
     private fun cycleKey(weight: Float = 1f) = fn(LABEL_CYCLE, FunctionKey.MODE_CYCLE, weight = weight)
 
@@ -237,6 +246,7 @@ object KeyboardLayouts {
     const val LABEL_ENTER = "⏎"
     const val LABEL_SPACE = "空白"
     const val LABEL_SWITCH_IME = "🌐"
+    const val LABEL_SMALL_DAKUTEN = "小゛゜"
     const val LABEL_SHIFT = "⇧"
 
     // ---- かな (12 キー・フリック) ---------------------------------------------
@@ -266,7 +276,7 @@ object KeyboardLayouts {
             ),
             listOf(
                 cycleKey(),
-                Key("小゛゜", KeyAction.MozcChar('*'.code)),
+                smallDakutenKey(),
                 kana("わをんー〜"),
                 kana("、。？！…"),
                 fn(LABEL_ENTER, FunctionKey.ENTER),
@@ -436,11 +446,16 @@ object KeyboardLayouts {
             ),
             listOf(
                 cycleKey(),
-                Key("小゛゜", KeyAction.MozcChar('*'.code)),
+                smallDakutenKey(),
                 flick("わをんー〜", "0+/-<"),
                 flick("、。？！…", "#,?!>"),
                 spacer(),
-                switchKeySlot(showSwitchKey),
+                // While composing, this 🌐 becomes 小゛゜ like the left one
+                // (Gboard's split kana layout); it returns on commit.
+                switchKeySlot(showSwitchKey).let {
+                    Key(it.label, it.action, weight = it.weight, functional = it.functional,
+                        composingAlt = smallDakutenKey())
+                },
                 flick("わをんー〜", "0+/-<"),
                 flick("、。？！…", "#,?!>"),
                 fn(LABEL_ENTER, FunctionKey.ENTER),

@@ -113,6 +113,9 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     private var enterLabel: String = KeyboardLayouts.LABEL_ENTER
     private var spaceLabel: String? = null
 
+    /** True while a composition is in progress; keys with a composing alt swap to it. */
+    private var composing = false
+
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -174,7 +177,7 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     private val longPressRunnable = Runnable {
         val touch = active ?: return@Runnable
         if (touch.direction != -1 || touch.consumed) return@Runnable
-        if (listener?.onLongPress(touch.placed.key.action) == true) {
+        if (listener?.onLongPress(effectiveKey(touch.placed.key).action) == true) {
             touch.consumed = true
             // The long press did something (⏎: everything committed, the IME picker):
             // felt at once, before the finger lifts. A long press not taken stays silent.
@@ -198,6 +201,22 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
             invalidate()
         }
     }
+
+    /**
+     * While composing, a key with [Key.composingAlt] (the split kana layout's
+     * right 🌐) shows and fires its alt (小゛゜) instead. No layout rebuild, so
+     * a touch in progress is never cancelled by the swap.
+     */
+    fun setComposing(value: Boolean) {
+        if (composing != value) {
+            composing = value
+            invalidate()
+        }
+    }
+
+    /** The key as it currently behaves: its composing alt while composing. */
+    private fun effectiveKey(key: Key): Key =
+        if (composing) key.composingAlt ?: key else key
 
     fun setEnterLabel(label: String) {
         if (enterLabel != label) {
@@ -277,6 +296,7 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     }
 
     private fun displayLabel(key: Key): String {
+        if (composing) key.composingAlt?.let { return it.label }
         val action = key.action
         if (action is KeyAction.Function) {
             when (action.key) {
@@ -307,18 +327,19 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
             val pressed = touch != null && touch.placed === item && touch.trim?.armed != true
             // Without the guide, the character key under an armed trim flick shows "っ".
             val trimHere = !guide && item === trimKey
-            val shiftOn = shifted && (key.action as? KeyAction.Function)?.key == FunctionKey.SHIFT
+            val effective = effectiveKey(key)
+            val shiftOn = shifted && (effective.action as? KeyAction.Function)?.key == FunctionKey.SHIFT
 
             // With the flick guide the pressed key stands for "no flick" and is
             // highlighted only while the center is selected.
             val centerSelected = pressed && key.hasFlicks && (!guide || touch.direction == -1)
             // The enter key is the one accent-colored key, as on most keyboards.
-            val isEnter = (key.action as? KeyAction.Function)?.key == FunctionKey.ENTER
+            val isEnter = (effective.action as? KeyAction.Function)?.key == FunctionKey.ENTER
             val accented = centerSelected || shiftOn || (isEnter && !pressed) || trimHere
             keyPaint.color = when {
                 accented -> theme.accent
                 pressed -> theme.pressedKey
-                key.functional -> theme.functionalKey
+                effective.functional -> theme.functionalKey
                 else -> theme.key
             }
             // Borderless themes draw a key shape only where it carries meaning.
@@ -337,7 +358,7 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
             if (trimHere) label = TurnTables.TRIM_OUTPUT
 
             labelPaint.color = if (accented) theme.onAccent else theme.text
-            val base = rect.height() * if (key.functional || label.length > 1) 0.30f else 0.42f
+            val base = rect.height() * if (effective.functional || label.length > 1) 0.30f else 0.42f
             labelPaint.textSize = base
             // Long labels ("space", "小゛゜") must not overflow the key.
             val maxWidth = rect.width() - dp(6f)
@@ -866,7 +887,7 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
                 val key = touch.placed.key
                 val flick = if (touch.direction >= 0) key.flicks.getOrNull(touch.direction) else null
                 // A flick toward a direction without a target falls back to the center.
-                fire(flick?.action ?: key.action)
+                fire(flick?.action ?: effectiveKey(key).action)
             }
         }
         invalidate()

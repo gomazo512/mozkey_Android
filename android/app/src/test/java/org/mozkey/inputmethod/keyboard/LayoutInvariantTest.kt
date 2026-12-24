@@ -2,13 +2,15 @@ package org.mozkey.inputmethod.keyboard
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
  * Layout invariants across every mode, split on/off and the 🌐 switch key
  * shown/hidden: exactly one ⏎, a central invisible spacer in every row of a
- * split layout (and none otherwise), and the あ/A/1 cycle key where the mode
- * has one. The symbol modes split like every other mode.
+ * split layout (and none otherwise) except the split QWERTY bottom row, whose
+ * single central space occupies the blank instead, and the あ/A/1 cycle key
+ * where the mode has one. The symbol modes split like every other mode.
  */
 class LayoutInvariantTest {
 
@@ -23,9 +25,15 @@ class LayoutInvariantTest {
                     val name = "$mode split=$split switchKey=$switchKey"
                     val layout = KeyboardLayouts.forMode(mode, switchKey, split)
                     assertEquals(name, 1, functionKeys(layout, FunctionKey.ENTER))
-                    for (row in layout.rows) {
+                    for ((rowIndex, row) in layout.rows.withIndex()) {
                         val spacers = row.count { it.invisible }
-                        assertEquals("$name row=${row.map { it.label }}", if (split) 1 else 0, spacers)
+                        // Split QWERTY bottom row: one central space, no spacer.
+                        val centralSpace = split && rowIndex == layout.rows.lastIndex &&
+                            (mode == KeyboardMode.ALPHABET || mode == KeyboardMode.KANA_QWERTY)
+                        assertEquals(
+                            "$name row=${row.map { it.label }}",
+                            if (split && !centralSpace) 1 else 0, spacers,
+                        )
                         if (split) {
                             // The spacer sits between the two thumb blocks, not at an edge.
                             val index = row.indexOfFirst { it.invisible }
@@ -61,4 +69,74 @@ class LayoutInvariantTest {
             assertEquals("$mode", symbols(false), symbols(true))
         }
     }
-}
+
+    @Test
+    fun qwertySplitBottomRowHasOneCentralSpaceAndKeepsKeys() {
+        for (mode in listOf(KeyboardMode.ALPHABET, KeyboardMode.KANA_QWERTY)) {
+            val layout = KeyboardLayouts.forMode(mode, split = true)
+            val bottom = layout.rows.last()
+            assertEquals("$mode", 1, functionKeys(layout, FunctionKey.SPACE))
+            val space = bottom.single { (it.action as? KeyAction.Function)?.key == FunctionKey.SPACE }
+            // The space spans the central blank: wider than any other key,
+            // starting left of centre and ending right of it.
+            val total = bottom.sumOf { it.weight.toDouble() }
+            val start = bottom.takeWhile { it !== space }.sumOf { it.weight.toDouble() }
+            assertTrue("$mode start=$start total=$total", start < total / 2)
+            assertTrue("$mode end=${start + space.weight}", start + space.weight > total / 2)
+            // No key function lost versus the non-split layout.
+            fun functions(split: Boolean) = KeyboardLayouts.forMode(mode, split = split)
+                .rows.flatten().mapNotNull { (it.action as? KeyAction.Function)?.key }.toSet()
+            assertTrue("$mode lost ${functions(false) - functions(true)}",
+                functions(true).containsAll(functions(false)))
+        }
+    }
+
+    @Test
+    fun qwertySplitShiftAndBackspaceAreWiderInsideSameBlock() {
+        for (mode in listOf(KeyboardMode.ALPHABET, KeyboardMode.KANA_QWERTY)) {
+            val layout = KeyboardLayouts.forMode(mode, split = true)
+            val row = layout.rows[3]
+            val spacerIndex = row.indexOfFirst { it.invisible }
+            assertEquals("$mode spacer", 2.5f, row[spacerIndex].weight, 0.001f)
+            // Each thumb block keeps its old total width (5), so the inner
+            // v/b boundary does not move.
+            assertEquals("$mode left block", 5.0,
+                row.take(spacerIndex).sumOf { it.weight.toDouble() }, 0.001)
+            assertEquals("$mode right block", 5.0,
+                row.drop(spacerIndex + 1).sumOf { it.weight.toDouble() }, 0.001)
+            val letter = row[1].weight
+            assertTrue("$mode left wide", row.first().weight / letter in 1.35f..1.45f)
+            assertTrue("$mode backspace wide", row.last().weight / letter in 1.35f..1.45f)
+        }
+    }
+
+    @Test
+    fun kanaSplitRightSwitchKeyBecomesSmallDakutenWhileComposing() {
+        for (switchKey in listOf(true, false)) {
+            val layout = KeyboardLayouts.forMode(KeyboardMode.KANA_FLICK, switchKey, split = true)
+            val bottom = layout.rows.last()
+            val leftSmall = bottom[1]
+            assertEquals(KeyboardLayouts.LABEL_SMALL_DAKUTEN, leftSmall.label)
+            assertNull("left small has no alt", leftSmall.composingAlt)
+            val right = bottom[5]
+            if (switchKey) {
+                assertEquals(KeyboardLayouts.LABEL_SWITCH_IME, right.label)
+                assertEquals(FunctionKey.SWITCH_IME,
+                    (right.action as KeyAction.Function).key)
+            }
+            val alt = right.composingAlt
+            assertTrue("alt present switchKey=$switchKey", alt != null)
+            assertEquals(leftSmall.label, alt!!.label)
+            assertEquals(leftSmall.action, alt.action)
+            assertEquals(leftSmall.functional, alt.functional)
+        }
+        // Non-split and other modes keep the plain 🌐 behaviour.
+        for (mode in KeyboardMode.entries) {
+            for (split in listOf(false, true)) {
+                if (mode == KeyboardMode.KANA_FLICK && split) continue
+                val layout = KeyboardLayouts.forMode(mode, split = split)
+                assertTrue("$mode split=$split",
+                    layout.rows.flatten().all { it.composingAlt == null })
+            }
+        }
+    }
