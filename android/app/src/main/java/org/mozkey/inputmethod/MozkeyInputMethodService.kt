@@ -1,5 +1,7 @@
 package org.mozkey.inputmethod
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
@@ -37,6 +39,8 @@ import org.mozkey.inputmethod.engine.MozcMessages
 import org.mozkey.inputmethod.engine.PhraseHistory
 import org.mozkey.inputmethod.keyboard.CandidateBarView
 import org.mozkey.inputmethod.keyboard.CandidatePacking
+import org.mozkey.inputmethod.keyboard.ClipboardHistory
+import org.mozkey.inputmethod.keyboard.ClipboardHistoryView
 import org.mozkey.inputmethod.keyboard.CursorExpectation
 import org.mozkey.inputmethod.keyboard.EmojiPickerView
 import org.mozkey.inputmethod.keyboard.FunctionKey
@@ -78,9 +82,19 @@ class MozkeyInputMethodService :
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
     private var emojiPicker: EmojiPickerView? = null
+    private var clipboardPanel: ClipboardHistoryView? = null
 
-    /** The emoji picker is showing instead of the keyboard (same height). */
-    private var emojiOpen = false
+    /** What stands in for the keyboard area (same height), if anything. */
+    private enum class Panel { NONE, EMOJI, CLIPBOARD }
+
+    private var panelState = Panel.NONE
+
+    private var clipboardManager: ClipboardManager? = null
+
+    /** Records copies into the clipboard history as they happen. */
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        recordCurrentClip()
+    }
 
     /** Left space, panel (candidate bar + keyboard) and right space of the input view. */
     private var dockViews: Array<View>? = null
@@ -170,6 +184,8 @@ class MozkeyInputMethodService :
         super.onCreate()
         prefs = Prefs(this)
         prefs.raw.registerOnSharedPreferenceChangeListener(this)
+        clipboardManager = getSystemService(ClipboardManager::class.java)
+        clipboardManager?.addPrimaryClipChangedListener(clipListener)
         zenz = ZenzManager(applicationContext)
         ZenzManager.current = zenz
         engine = MozcEngine(this)
@@ -186,6 +202,7 @@ class MozkeyInputMethodService :
     }
 
     override fun onDestroy() {
+        clipboardManager?.removePrimaryClipChangedListener(clipListener)
         prefs.raw.unregisterOnSharedPreferenceChangeListener(this)
         cancelPendingCallback()
         engine.syncData()
@@ -257,6 +274,8 @@ class MozkeyInputMethodService :
         keyboard.turnFlickEnabled = prefs.kanaFlickStyle == Prefs.KanaFlickStyle.TURN
         keyboard.trimFlickEnabled = prefs.trimFlick
         keyboard.turnNumbersEnabled = prefs.turnNumbers
+        bar.onClipboardClick = { openClipboardPanel() }
+        bar.setClipboardEnabled(!fieldIsPassword)
         // Trim flicks that start on the candidate bar are recognized by the keyboard.
         bar.trimTarget = keyboard
         keyboard.overflowTop = barHeight.toFloat()
@@ -277,6 +296,24 @@ class MozkeyInputMethodService :
         picker.visibility = View.GONE
         panel.addView(
             picker,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboardAreaHeightPx()),
+        )
+
+        // The clipboard history panel stands in at the same height too.
+        val clipboard = ClipboardHistoryView(this)
+        clipboard.hapticEnabled = prefs.haptic
+        clipboard.onPaste = { pasteClipboard(it) }
+        clipboard.onTogglePin = { updateClipboardHistory { entries, now ->
+            ClipboardHistory.togglePin(entries, it, now)
+        } }
+        clipboard.onDelete = { updateClipboardHistory { entries, _ ->
+            ClipboardHistory.remove(entries, it)
+        } }
+        clipboard.onClearAll = { updateClipboardHistory { _, _ -> emptyList() } }
+        clipboard.onBack = { closePanel() }
+        clipboard.visibility = View.GONE
+        panel.addView(
+            clipboard,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboardAreaHeightPx()),
         )
 
@@ -304,11 +341,16 @@ class MozkeyInputMethodService :
         keyboardView = keyboard
         candidateBar = bar
         emojiPicker = picker
+        clipboardPanel = clipboard
         dockViews = arrayOf(spaceLeft, panel, spaceRight)
         applyDock()
-        // A rebuild (theme / candidate bar settings) keeps the picker open.
-        if (emojiOpen) picker.show(RecentEmojis.parse(prefs.recentEmojiText))
-        applyEmojiVisibility()
+        // A rebuild (theme / candidate bar settings) keeps the panel open.
+        when (panelState) {
+            Panel.EMOJI -> picker.show(RecentEmojis.parse(prefs.recentEmojiText))
+            Panel.CLIPBOARD -> clipboard.show(clipboardEntries())
+            Panel.NONE -> Unit
+        }
+        applyPanelVisibility()
         updateKeyboard()
         return root
     }
@@ -367,7 +409,11 @@ class MozkeyInputMethodService :
         }
         shift = ShiftState.OFF
         kanaLeftNumber = false
-        emojiOpen = false
+        panelState = Panel.NONE
+        candidateBar?.setClipboardEnabled(!fieldIsPassword)
+        // A copy made while this service was not running is picked up
+        // here; the same clip seen again does not refresh its expiry.
+        recordCurrentClip()
 
         enterLabel = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) {
             KeyboardLayouts.LABEL_ENTER
@@ -386,8 +432,8 @@ class MozkeyInputMethodService :
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        emojiOpen = false
-        applyEmojiVisibility()
+        panelState = Panel.NONE
+        applyPanelVisibility()
         abandonComposition(finishInEditor = true)
         resetLatinWord()
         engine.syncData()
@@ -494,6 +540,7 @@ class MozkeyInputMethodService :
             Prefs.KEY_HAPTIC -> {
                 keyboardView?.hapticEnabled = prefs.haptic
                 emojiPicker?.hapticEnabled = prefs.haptic
+                clipboardPanel?.hapticEnabled = prefs.haptic
             }
             Prefs.KEY_LONG_PRESS -> keyboardView?.longPressMs = prefs.longPressMsec.toLong()
             // Colors are read when the views are created, so build them again.
@@ -521,7 +568,7 @@ class MozkeyInputMethodService :
             }
             Prefs.KEY_KEYBOARD_HEIGHT -> {
                 keyboardView?.heightScale = prefs.keyboardHeightPercent / 100f
-                refreshEmojiPickerHeight()
+                refreshPanelHeights()
             }
             Prefs.KEY_KEYBOARD_DOCK, Prefs.KEY_KEYBOARD_DOCK_WIDTH -> applyDock()
             Prefs.KEY_ZENZ, Prefs.KEY_LIVE_CONVERSION -> {
@@ -655,8 +702,8 @@ class MozkeyInputMethodService :
     }
 
     private fun switchMode(newMode: KeyboardMode) {
-        emojiOpen = false
-        applyEmojiVisibility()
+        panelState = Panel.NONE
+        applyPanelVisibility()
         if (mode == newMode) return
         // Leaving kana flick drops the left-number variant; coming back
         // starts from the plain both-kana split.
@@ -672,14 +719,18 @@ class MozkeyInputMethodService :
         updateKeyboard()
     }
 
-    /** Commits text without involving Mozc (alphabet and symbol keyboards). */
-    private fun commitDirect(text: String) {
+    /**
+     * Commits text without involving Mozc (alphabet and symbol keyboards).
+     * [exact] commits the text as given (emoji, clipboard paste): no
+     * shift upper-casing and no alphabet word tracking.
+     */
+    private fun commitDirect(text: String, exact: Boolean = false) {
         val connection = currentInputConnection ?: return
         if (hasComposition || inFlight > 0) abandonComposition(finishInEditor = true)
         dropCommitUndo()
-        val shifted = shift != ShiftState.OFF && mode == KeyboardMode.ALPHABET
+        val shifted = !exact && shift != ShiftState.OFF && mode == KeyboardMode.ALPHABET
         val committed = if (shifted) text.uppercase() else text
-        val variants = latinVariantsActive()
+        val variants = !exact && latinVariantsActive()
         // A word that goes on from text already in the editor (the cursor was put
         // inside a word) cannot be followed from its start: not offered.
         val joinsText = variants && committed.firstOrNull()?.let(latinWord::startsWord) == true &&
@@ -693,7 +744,7 @@ class MozkeyInputMethodService :
         } else {
             resetLatinWord()
         }
-        if (shift == ShiftState.ONCE) {
+        if (!exact && shift == ShiftState.ONCE) {
             shift = ShiftState.OFF
             updateKeyboard()
         }
@@ -1237,39 +1288,111 @@ class MozkeyInputMethodService :
         ).toInt()
     }
 
-    private fun refreshEmojiPickerHeight() {
-        val picker = emojiPicker ?: return
-        val params = picker.layoutParams ?: return
+    private fun refreshPanelHeights() {
         val height = keyboardAreaHeightPx()
-        if (params.height != height) {
-            params.height = height
-            picker.layoutParams = params
+        for (panel in listOf<View?>(emojiPicker, clipboardPanel)) {
+            val params = panel?.layoutParams ?: continue
+            if (params.height != height) {
+                params.height = height
+                panel.layoutParams = params
+            }
         }
     }
 
-    private fun applyEmojiVisibility() {
-        keyboardView?.visibility = if (emojiOpen) View.GONE else View.VISIBLE
-        emojiPicker?.visibility = if (emojiOpen) View.VISIBLE else View.GONE
+    private fun applyPanelVisibility() {
+        keyboardView?.visibility = if (panelState == Panel.NONE) View.VISIBLE else View.GONE
+        emojiPicker?.visibility = if (panelState == Panel.EMOJI) View.VISIBLE else View.GONE
+        clipboardPanel?.visibility =
+            if (panelState == Panel.CLIPBOARD) View.VISIBLE else View.GONE
     }
 
     private fun openEmojiPicker() {
         // The composition (if any) stays: あいう comes back to it, and
         // tapping an emoji commits it first (commitDirect).
-        emojiOpen = true
+        panelState = Panel.EMOJI
         emojiPicker?.show(RecentEmojis.parse(prefs.recentEmojiText))
-        applyEmojiVisibility()
+        applyPanelVisibility()
     }
 
     private fun closeEmojiPicker() {
-        emojiOpen = false
-        applyEmojiVisibility()
+        closePanel()
+    }
+
+    private fun closePanel() {
+        panelState = Panel.NONE
+        applyPanelVisibility()
         updateKeyboard()
+    }
+
+    // ------------------------------------------------------- clipboard history
+
+    /** The stored history with expired normal items dropped (and saved). */
+    private fun clipboardEntries(): List<ClipboardHistory.Entry> {
+        val entries = ClipboardHistory.parse(prefs.clipboardHistoryText)
+        val pruned = ClipboardHistory.prune(entries, System.currentTimeMillis())
+        if (pruned != entries) {
+            prefs.clipboardHistoryText = ClipboardHistory.serialize(pruned)
+        }
+        return pruned
+    }
+
+    private fun updateClipboardHistory(
+        change: (List<ClipboardHistory.Entry>, Long) -> List<ClipboardHistory.Entry>,
+    ) {
+        val now = System.currentTimeMillis()
+        val entries = change(ClipboardHistory.parse(prefs.clipboardHistoryText), now)
+        prefs.clipboardHistoryText = ClipboardHistory.serialize(entries)
+        clipboardPanel?.show(ClipboardHistory.prune(entries, now))
+    }
+
+    /**
+     * Records the current clipboard text, if it may be recorded. Quietly
+     * does nothing where the clip cannot be read (this IME is not the
+     * default, no focus), in password fields, and in incognito mode.
+     * Pasting never changes the clipboard, and re-copying the same text
+     * only moves it to the front, so the history cannot churn.
+     */
+    private fun recordCurrentClip() {
+        if (!::prefs.isInitialized) return
+        if (fieldIsPassword || prefs.incognito || fieldIncognito) return
+        val clip = try {
+            clipboardManager?.primaryClip
+        } catch (e: SecurityException) {
+            null
+        } ?: return
+        if (clip.itemCount == 0) return
+        val text = clip.getItemAt(0).text?.toString()
+        val description = clip.description
+        val sensitive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true
+        if (!ClipboardHistory.shouldRecord(text, sensitive)) return
+        val now = System.currentTimeMillis()
+        val entries = ClipboardHistory.parse(prefs.clipboardHistoryText)
+        val updated = ClipboardHistory.add(entries, text!!, description.timestamp, now)
+        if (updated != entries) {
+            prefs.clipboardHistoryText = ClipboardHistory.serialize(updated)
+            if (panelState == Panel.CLIPBOARD) clipboardPanel?.show(updated)
+        }
+    }
+
+    private fun openClipboardPanel() {
+        // Password fields: the history neither opens nor pastes there.
+        if (fieldIsPassword) return
+        panelState = Panel.CLIPBOARD
+        clipboardPanel?.show(clipboardEntries())
+        applyPanelVisibility()
+    }
+
+    private fun pasteClipboard(text: String) {
+        if (fieldIsPassword || currentInputConnection == null) return
+        commitDirect(text, exact = true)
+        closePanel()
     }
 
     /** An emoji (or kaomoji) tapped in the picker: committed as-is. */
     private fun commitEmoji(text: String) {
         if (currentInputConnection == null) return
-        commitDirect(text)
+        commitDirect(text, exact = true)
         val recent = RecentEmojis.updated(RecentEmojis.parse(prefs.recentEmojiText), text)
         prefs.recentEmojiText = RecentEmojis.serialize(recent)
         emojiPicker?.updateRecent(recent)
@@ -1278,8 +1401,8 @@ class MozkeyInputMethodService :
     private fun updateKeyboard() {
         val keyboard = keyboardView ?: return
         // Rotation / folding can change the landscape shrink.
-        refreshEmojiPickerHeight()
-        applyEmojiVisibility()
+        refreshPanelHeights()
+        applyPanelVisibility()
         val split = splitActive()
         keyboard.setLayout(
             KeyboardLayouts.forMode(mode, prefs.showImeSwitchKey, split, kanaLeftNumber))

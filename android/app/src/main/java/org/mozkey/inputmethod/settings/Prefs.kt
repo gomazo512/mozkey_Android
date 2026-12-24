@@ -210,6 +210,14 @@ class Prefs(context: Context) {
         get() = runCatching { raw.getString(KEY_RECENT_EMOJI, "") }.getOrNull() ?: ""
         set(value) = raw.edit().putString(KEY_RECENT_EMOJI, value).apply()
 
+    /**
+     * Clipboard history (see ClipboardHistory for the format), on the
+     * device only. Normal items expire after an hour; pinned ones stay.
+     */
+    var clipboardHistoryText: String
+        get() = runCatching { raw.getString(KEY_CLIPBOARD_HISTORY, "") }.getOrNull() ?: ""
+        set(value) = raw.edit().putString(KEY_CLIPBOARD_HISTORY, value).apply()
+
     companion object {
         private const val FILE = "mozkey"
         const val KEY_KANA_LAYOUT = "kana_layout"
@@ -234,6 +242,7 @@ class Prefs(context: Context) {
         const val KEY_TRIM_FLICK = "trim_flick"
         const val KEY_TURN_NUMBERS = "turn_numbers"
         const val KEY_RECENT_EMOJI = "recent_emoji"
+        const val KEY_CLIPBOARD_HISTORY = "clipboard_history"
         const val KEY_KEYBOARD_THEME = "keyboard_theme"
         const val KEY_KEY_BORDERS = "key_borders"
         const val DEFAULT_KEYBOARD_THEME = "system"

@@ -59,10 +59,14 @@ class CandidateBarView(
 
     var onCandidateSelected: ((Candidate) -> Unit)? = null
 
+    /** The clipboard-history icon at the bar's left end was tapped. */
+    var onClipboardClick: (() -> Unit)? = null
+
     /** Set by the service when the views are created. */
     var trimTarget: TrimTarget? = null
 
     private var theme = Theme.from(context)
+    private val clipboardButton = TextView(context)
     private val statusDot = View(context)
     private val multiRow = rows > 1
     private val rowHeight = dp(rowHeightDp)
@@ -86,6 +90,17 @@ class CandidateBarView(
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+
+        // Clipboard history entry point, at the bar's left end (Gboard).
+        clipboardButton.apply {
+            text = "📋"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            isClickable = true
+            contentDescription = "クリップボード履歴"
+            setOnClickListener { onClipboardClick?.invoke() }
+        }
+        addView(clipboardButton, LayoutParams(dp(44f), LayoutParams.MATCH_PARENT))
 
         val dotSize = dp(8f)
         addView(statusDot, LayoutParams(dotSize, dotSize).apply {
@@ -126,6 +141,15 @@ class CandidateBarView(
     private fun applyTheme() {
         setBackgroundColor(theme.background)
         updateStatusDot()
+    }
+
+    /**
+     * Greys the clipboard icon where the history must not open (password
+     * fields); the service also refuses to open it there.
+     */
+    fun setClipboardEnabled(enabled: Boolean) {
+        clipboardButton.alpha = if (enabled) 1f else 0.3f
+        clipboardButton.isEnabled = enabled
     }
 
     fun setStatus(newStatus: Status) {
