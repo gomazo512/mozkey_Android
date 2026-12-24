@@ -8,9 +8,10 @@ import org.junit.Test
 /**
  * Layout invariants across every mode, split on/off and the 🌐 switch key
  * shown/hidden: exactly one ⏎, a central invisible spacer in every row of a
- * split layout (and none otherwise) except the split QWERTY bottom row, whose
- * single central space occupies the blank instead, and the あ/A/1 cycle key
- * where the mode has one. The symbol modes split like every other mode.
+ * split layout (and none otherwise) except the split QWERTY and number
+ * bottom rows, whose single central space occupies the blank instead, and
+ * the あ/A/1 cycle key where the mode has one. The symbol modes split like
+ * every other mode.
  */
 class LayoutInvariantTest {
 
@@ -27,14 +28,16 @@ class LayoutInvariantTest {
                     assertEquals(name, 1, functionKeys(layout, FunctionKey.ENTER))
                     for ((rowIndex, row) in layout.rows.withIndex()) {
                         val spacers = row.count { it.invisible }
-                        // Split QWERTY bottom row: one central space, no spacer.
+                        // Split QWERTY/number bottom row: one central space,
+                        // no spacer.
                         val centralSpace = split && rowIndex == layout.rows.lastIndex &&
-                            (mode == KeyboardMode.ALPHABET || mode == KeyboardMode.KANA_QWERTY)
+                            (mode == KeyboardMode.ALPHABET || mode == KeyboardMode.KANA_QWERTY ||
+                                mode == KeyboardMode.NUMBER)
                         assertEquals(
                             "$name row=${row.map { it.label }}",
                             if (split && !centralSpace) 1 else 0, spacers,
                         )
-                        if (split) {
+                        if (split && !centralSpace) {
                             // The spacer sits between the two thumb blocks, not at an edge.
                             val index = row.indexOfFirst { it.invisible }
                             assertTrue(name, index in 1 until row.lastIndex)
@@ -89,6 +92,37 @@ class LayoutInvariantTest {
             assertTrue("$mode lost ${functions(false) - functions(true)}",
                 functions(true).containsAll(functions(false)))
         }
+    }
+
+    @Test
+    fun numberSplitBottomRowHasOneCentralSpaceAndKeepsKeys() {
+        val layout = KeyboardLayouts.forMode(KeyboardMode.NUMBER, split = true)
+        val bottom = layout.rows.last()
+        assertEquals(1, functionKeys(layout, FunctionKey.SPACE))
+        assertEquals(1, functionKeys(layout, FunctionKey.MODE_CYCLE))
+        assertEquals(1, functionKeys(layout, FunctionKey.ENTER))
+        // Total weight matches the rows above, so their geometry (and the
+        // 2.5 central spacer) is unchanged.
+        val total = bottom.sumOf { it.weight.toDouble() }
+        for (row in layout.rows.dropLast(1)) {
+            assertEquals(total, row.sumOf { it.weight.toDouble() }, 0.001)
+            assertEquals(2.5f, row.single { it.invisible }.weight, 0.001f)
+        }
+        // The space spans roughly 32%..68% of the width, as on Gboard.
+        val space = bottom.single { (it.action as? KeyAction.Function)?.key == FunctionKey.SPACE }
+        val start = bottom.takeWhile { it !== space }.sumOf { it.weight.toDouble() }
+        assertTrue("start=$start total=$total", start / total in 0.30..0.34)
+        assertTrue("end=${start + space.weight} total=$total",
+            (start + space.weight) / total in 0.66..0.70)
+        // Key functions and flick symbols are kept: cycle, comma, !?# flicks,
+        // 0 with its flick symbols, period, enter.
+        assertEquals(listOf("あA1", ",", "!?#", "空白", "0", ".", "⏎"), bottom.map { it.label })
+        val punct = bottom[2]
+        assertEquals(listOf("?", "#"),
+            punct.flicks.filterNotNull().map { (it.action as KeyAction.Text).text })
+        val zero = bottom[4]
+        assertEquals(listOf("~", "…", "@", "*"),
+            zero.flicks.filterNotNull().map { (it.action as KeyAction.Text).text })
     }
 
     @Test

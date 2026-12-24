@@ -223,9 +223,11 @@ object KeyboardLayouts {
     }
 
     /** A flick key whose center and flick targets commit text directly. */
-    private fun flickText(label: String, center: String, vararg flickLabels: String?): Key {
+    private fun flickText(
+        label: String, center: String, vararg flickLabels: String?, weight: Float = 1f,
+    ): Key {
         val flicks = flickLabels.map { if (it == null) null else Flick(it, KeyAction.Text(it)) }
-        return Key(label, KeyAction.Text(center), flicks)
+        return Key(label, KeyAction.Text(center), flicks, weight = weight)
     }
 
     /** The 小゛゜ key of the 12-key kana layout. */
@@ -363,17 +365,17 @@ object KeyboardLayouts {
         ),
     )
     // ---- 数字 (テンキー・フリック記号) ------------------------------------------
-    private fun digitKey(digit: String): Key = when (digit) {
-        "1" -> flickText("1", "1", "☆", "♪", "→", null)
-        "2" -> flickText("2", "2", "¥", "$", "€", ":")
-        "3" -> flickText("3", "3", "%", "°", "#", "*")
-        "4" -> flickText("4", "4", "°", "*", "・", "+")
-        "5" -> flickText("5", "5", "+", "×", "÷", "=")
-        "6" -> flickText("6", "6", "<", "=", ">", "/")
-        "7" -> flickText("7", "7", "「", "」", ":", "(")
-        "8" -> flickText("8", "8", "テ", "々", "〆", ")")
-        "9" -> flickText("9", "9", "^", "|", "\\", "#")
-        else -> flickText("0", "0", "~", "…", "@", "*")
+    private fun digitKey(digit: String, weight: Float = 1f): Key = when (digit) {
+        "1" -> flickText("1", "1", "☆", "♪", "→", null, weight = weight)
+        "2" -> flickText("2", "2", "¥", "$", "€", ":", weight = weight)
+        "3" -> flickText("3", "3", "%", "°", "#", "*", weight = weight)
+        "4" -> flickText("4", "4", "°", "*", "・", "+", weight = weight)
+        "5" -> flickText("5", "5", "+", "×", "÷", "=", weight = weight)
+        "6" -> flickText("6", "6", "<", "=", ">", "/", weight = weight)
+        "7" -> flickText("7", "7", "「", "」", ":", "(", weight = weight)
+        "8" -> flickText("8", "8", "テ", "々", "〆", ")", weight = weight)
+        "9" -> flickText("9", "9", "^", "|", "\\", "#", weight = weight)
+        else -> flickText("0", "0", "~", "…", "@", "*", weight = weight)
     }
 
     private fun number(showSwitchKey: Boolean) = KeyboardLayout(
@@ -482,14 +484,17 @@ object KeyboardLayouts {
                 digitKey("7"), digitKey("8"), digitKey("9"),
                 fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
             ),
+            // Gboard-style bottom row: one wide central space instead of a
+            // duplicated pair. Total weight stays 10.5 like every other row,
+            // so the rows above and their 2.5 spacer keep their geometry;
+            // the side keys widen slightly (1.12) so the space spans roughly
+            // 32%..68% of the width, as measured on Gboard.
             listOf(
-                cycleKey(), text(","),
-                flickText("!?#", "!", "?", "#", null, null),
-                fn(LABEL_SPACE, FunctionKey.SPACE),
-                spacer(),
-                fn(LABEL_SPACE, FunctionKey.SPACE),
-                digitKey("0"), text("."),
-                fn(LABEL_ENTER, FunctionKey.ENTER),
+                cycleKey(weight = 1.12f), text(",", weight = 1.12f),
+                flickText("!?#", "!", "?", "#", null, null, weight = 1.12f),
+                fn(LABEL_SPACE, FunctionKey.SPACE, weight = 3.78f),
+                digitKey("0", weight = 1.12f), text(".", weight = 1.12f),
+                fn(LABEL_ENTER, FunctionKey.ENTER, weight = 1.12f),
             ),
         ),
     )
