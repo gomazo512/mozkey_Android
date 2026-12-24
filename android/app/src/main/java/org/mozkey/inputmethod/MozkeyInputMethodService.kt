@@ -80,6 +80,14 @@ class MozkeyInputMethodService :
 
     private var mode = KeyboardMode.KANA_FLICK
     private var shift = ShiftState.OFF
+
+    /**
+     * Split kana flick with the left block swapped for a number pad (the ↔
+     * toggle in the hidden 🌐 slot, like Gboard). Only ever shown where
+     * that key exists; reset when leaving kana mode or the field.
+     */
+    private var kanaLeftNumber = false
+
     private var enterLabel = KeyboardLayouts.LABEL_ENTER
 
     /** True while the editor shows a Mozc preedit. Updated when an output is rendered. */
@@ -332,6 +340,7 @@ class MozkeyInputMethodService :
             else -> kanaMode()
         }
         shift = ShiftState.OFF
+        kanaLeftNumber = false
 
         enterLabel = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) {
             KeyboardLayouts.LABEL_ENTER
@@ -445,6 +454,7 @@ class MozkeyInputMethodService :
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         when (key) {
             Prefs.KEY_KANA_LAYOUT -> {
+                kanaLeftNumber = false
                 abandonComposition(finishInEditor = true)
                 if (engine.isReady) engine.setRequest(MozcMessages.mobileRequest(prefs.kanaLayout))
                 if (isKanaMode) mode = kanaMode()
@@ -467,7 +477,12 @@ class MozkeyInputMethodService :
                 keyboardView?.turnFlickEnabled = prefs.kanaFlickStyle == Prefs.KanaFlickStyle.TURN
             Prefs.KEY_TRIM_FLICK -> keyboardView?.trimFlickEnabled = prefs.trimFlick
             Prefs.KEY_TURN_NUMBERS -> keyboardView?.turnNumbersEnabled = prefs.turnNumbers
-            Prefs.KEY_SHOW_IME_SWITCH_KEY -> updateKeyboard()
+            Prefs.KEY_SHOW_IME_SWITCH_KEY -> {
+                // The ↔ toggle lives in the hidden 🌐 slot; showing 🌐
+                // again drops the left-number variant with it.
+                if (prefs.showImeSwitchKey) kanaLeftNumber = false
+                updateKeyboard()
+            }
             Prefs.KEY_SPLIT_KEYBOARD -> {
                 updateKeyboard()
                 applyDock()
@@ -592,12 +607,22 @@ class MozkeyInputMethodService :
             // undo as the candidate bar's chip. requestCommitUndo rechecks
             // every condition, so an inactive tap that slips through is inert.
             FunctionKey.COMMIT_UNDO -> requestCommitUndo()
+            // The ↔ key is 小゛゜ while composing, so this only fires with
+            // no composition; the guard keeps that true if a tap slips
+            // through mid-composition.
+            FunctionKey.TOGGLE_LEFT_NUMBER -> if (!composing) {
+                kanaLeftNumber = !kanaLeftNumber
+                updateKeyboard()
+            }
             FunctionKey.NONE -> Unit
         }
     }
 
     private fun switchMode(newMode: KeyboardMode) {
         if (mode == newMode) return
+        // Leaving kana flick drops the left-number variant; coming back
+        // starts from the plain both-kana split.
+        if (newMode != KeyboardMode.KANA_FLICK) kanaLeftNumber = false
         resetLatinWord()
         val leavingKana = isKanaMode
         mode = newMode
@@ -1159,7 +1184,8 @@ class MozkeyInputMethodService :
     private fun updateKeyboard() {
         val keyboard = keyboardView ?: return
         val split = splitActive()
-        keyboard.setLayout(KeyboardLayouts.forMode(mode, prefs.showImeSwitchKey, split))
+        keyboard.setLayout(
+            KeyboardLayouts.forMode(mode, prefs.showImeSwitchKey, split, kanaLeftNumber))
         keyboard.setShifted(shift != ShiftState.OFF)
         keyboard.setCycleSegment(
             when {

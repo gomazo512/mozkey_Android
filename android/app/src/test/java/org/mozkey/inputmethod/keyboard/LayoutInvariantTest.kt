@@ -23,25 +23,27 @@ class LayoutInvariantTest {
         for (mode in KeyboardMode.entries) {
             for (split in listOf(false, true)) {
                 for (switchKey in listOf(true, false)) {
-                    val name = "$mode split=$split switchKey=$switchKey"
-                    val layout = KeyboardLayouts.forMode(mode, switchKey, split)
-                    assertEquals(name, 1, functionKeys(layout, FunctionKey.ENTER))
-                    for ((rowIndex, row) in layout.rows.withIndex()) {
-                        val spacers = row.count { it.invisible }
-                        // Split QWERTY/number/symbol bottom row: one central
-                        // space, no spacer.
-                        val centralSpace = split && rowIndex == layout.rows.lastIndex &&
-                            (mode == KeyboardMode.ALPHABET || mode == KeyboardMode.KANA_QWERTY ||
-                                mode == KeyboardMode.NUMBER ||
-                                mode == KeyboardMode.SYMBOL_1 || mode == KeyboardMode.SYMBOL_2)
-                        assertEquals(
-                            "$name row=${row.map { it.label }}",
-                            if (split && !centralSpace) 1 else 0, spacers,
-                        )
-                        if (split && !centralSpace) {
-                            // The spacer sits between the two thumb blocks, not at an edge.
-                            val index = row.indexOfFirst { it.invisible }
-                            assertTrue(name, index in 1 until row.lastIndex)
+                    for (leftNumber in listOf(false, true)) {
+                        val name = "$mode split=$split switchKey=$switchKey leftNumber=$leftNumber"
+                        val layout = KeyboardLayouts.forMode(mode, switchKey, split, leftNumber)
+                        assertEquals(name, 1, functionKeys(layout, FunctionKey.ENTER))
+                        for ((rowIndex, row) in layout.rows.withIndex()) {
+                            val spacers = row.count { it.invisible }
+                            // Split QWERTY/number/symbol bottom row: one central
+                            // space, no spacer.
+                            val centralSpace = split && rowIndex == layout.rows.lastIndex &&
+                                (mode == KeyboardMode.ALPHABET || mode == KeyboardMode.KANA_QWERTY ||
+                                    mode == KeyboardMode.NUMBER ||
+                                    mode == KeyboardMode.SYMBOL_1 || mode == KeyboardMode.SYMBOL_2)
+                            assertEquals(
+                                "$name row=${row.map { it.label }}",
+                                if (split && !centralSpace) 1 else 0, spacers,
+                            )
+                            if (split && !centralSpace) {
+                                // The spacer sits between the two thumb blocks, not at an edge.
+                                val index = row.indexOfFirst { it.invisible }
+                                assertTrue(name, index in 1 until row.lastIndex)
+                            }
                         }
                     }
                 }
@@ -210,6 +212,11 @@ class LayoutInvariantTest {
                 assertEquals(KeyboardLayouts.LABEL_SWITCH_IME, right.label)
                 assertEquals(FunctionKey.SWITCH_IME,
                     (right.action as KeyAction.Function).key)
+            } else {
+                // 🌐 hidden: the slot is the ↔ left-number toggle instead.
+                assertEquals(KeyboardLayouts.LABEL_LEFT_NUMBER_TOGGLE, right.label)
+                assertEquals(FunctionKey.TOGGLE_LEFT_NUMBER,
+                    (right.action as KeyAction.Function).key)
             }
             val alt = right.composingAlt
             assertTrue("alt present switchKey=$switchKey", alt != null)
@@ -268,14 +275,96 @@ class LayoutInvariantTest {
         for (mode in KeyboardMode.entries) {
             for (split in listOf(false, true)) {
                 for (switchKey in listOf(true, false)) {
-                    val name = "$mode split=$split switchKey=$switchKey"
-                    val layout = KeyboardLayouts.forMode(mode, switchKey, split)
-                    assertEquals(name, KeyboardLayout.TOTAL_HEIGHT_DP,
-                        layout.rowHeightDp * layout.rows.size, 0.001f)
-                    assertEquals(name, 220f,
-                        layout.rowHeightDp * layout.rows.size, 0.001f)
+                    for (leftNumber in listOf(false, true)) {
+                        val name = "$mode split=$split switchKey=$switchKey leftNumber=$leftNumber"
+                        val layout = KeyboardLayouts.forMode(mode, switchKey, split, leftNumber)
+                        assertEquals(name, KeyboardLayout.TOTAL_HEIGHT_DP,
+                            layout.rowHeightDp * layout.rows.size, 0.001f)
+                        assertEquals(name, 220f,
+                            layout.rowHeightDp * layout.rows.size, 0.001f)
+                    }
                 }
             }
         }
+    }
+
+    @Test
+    fun kanaSplitLeftNumberToggleAndLayout() {
+        // The ↔ toggle exists only in split kana flick with 🌐 hidden,
+        // in both the plain and the left-number layout; everywhere else
+        // (🌐 shown, non-split, other modes) there is none, and asking
+        // for the left-number variant there changes nothing.
+        for (mode in KeyboardMode.entries) {
+            for (split in listOf(false, true)) {
+                for (switchKey in listOf(true, false)) {
+                    for (leftNumber in listOf(false, true)) {
+                        val name = "$mode split=$split switchKey=$switchKey leftNumber=$leftNumber"
+                        val layout = KeyboardLayouts.forMode(mode, switchKey, split, leftNumber)
+                        val expected =
+                            if (mode == KeyboardMode.KANA_FLICK && split && !switchKey) 1 else 0
+                        assertEquals(name, expected,
+                            functionKeys(layout, FunctionKey.TOGGLE_LEFT_NUMBER))
+                    }
+                }
+            }
+        }
+
+        val layout = KeyboardLayouts.forMode(
+            KeyboardMode.KANA_FLICK, showSwitchKey = false, split = true, leftNumber = true)
+        // Gboard's layout: number pad on the left, kana on the right.
+        assertEquals(listOf("!?#", "1", "2", "3", "()", "", "↩", "あ", "か", "さ", "⌫"),
+            layout.rows[0].map { it.label })
+        assertEquals(listOf(":-)", "4", "5", "6", "「」", "", "←", "た", "な", "は", "→"),
+            layout.rows[1].map { it.label })
+        assertEquals(listOf("☺", "7", "8", "9", "[]", "", "&", "ま", "や", "ら", "空白"),
+            layout.rows[2].map { it.label })
+        assertEquals(listOf("あA1", "()[]", "0", ".,-/", "・", "", "↔", "小゛゜", "わ", "。", "⏎"),
+            layout.rows[3].map { it.label })
+        // ↩ commit undo (same lit condition as the plain split layout),
+        // the cycle key, and ☺ / ()[] into symbol mode.
+        assertEquals(1, functionKeys(layout, FunctionKey.COMMIT_UNDO))
+        assertEquals(1, functionKeys(layout, FunctionKey.MODE_CYCLE))
+        assertEquals(2, functionKeys(layout, FunctionKey.MODE_SYMBOL))
+        assertEquals(1, functionKeys(layout, FunctionKey.SPACE))
+        // While composing ↔ becomes 小゛゜ (so it cannot be tapped then);
+        // the 小゛゜ beside it is always there.
+        val toggle = layout.rows[3][6]
+        assertEquals(KeyboardLayouts.LABEL_SMALL_DAKUTEN, toggle.composingAlt?.label)
+        assertNull(layout.rows[3][7].composingAlt)
+        // The 。 key taps 。 and flicks 、？！… (the plain key's codes).
+        val punct = layout.rows[3][9]
+        assertEquals(KeyAction.MozcChar(','.code), punct.action)
+        assertEquals(listOf("、", "？", "！", "…"),
+            punct.flicks.filterNotNull().map { it.label })
+        // Geometry: five keys a side around a 3.125 spacer keeps each
+        // block's share of the width (and the central blank) exactly as
+        // in the plain split kana layout, at the same 220 dp total.
+        assertEquals(4, layout.rows.size)
+        assertEquals(220f, layout.rowHeightDp * layout.rows.size, 0.001f)
+        for (row in layout.rows) {
+            val spacerIndex = row.indexOfFirst { it.invisible }
+            assertEquals(3.125f, row[spacerIndex].weight, 0.001f)
+            val total = row.sumOf { it.weight.toDouble() }
+            assertEquals(4.0 / 10.5,
+                row.take(spacerIndex).sumOf { it.weight.toDouble() } / total, 0.001)
+            assertEquals(4.0 / 10.5,
+                row.drop(spacerIndex + 1).sumOf { it.weight.toDouble() } / total, 0.001)
+        }
+        // No symbol lost: every digit flick symbol of the number pad and
+        // both sides of each bracket pair are reachable here.
+        fun texts(l: KeyboardLayout): Set<String> = l.rows.flatten().flatMap { key ->
+            listOfNotNull((key.action as? KeyAction.Text)?.text) +
+                key.flicks.filterNotNull().mapNotNull { (it.action as? KeyAction.Text)?.text }
+        }.toSet()
+        val numberPad = KeyboardLayouts.forMode(KeyboardMode.NUMBER, split = false)
+        val digitFlicks = numberPad.rows.flatten()
+            .filter { it.label in "1234567890".map(Char::toString) }
+            .flatMap { it.flicks.filterNotNull() }
+            .mapNotNull { (it.action as? KeyAction.Text)?.text }.toSet()
+        assertTrue("lost digit flicks ${digitFlicks - texts(layout)}",
+            texts(layout).containsAll(digitFlicks))
+        assertTrue(texts(layout).containsAll(listOf(
+            "!", "?", "#", "(", ")", "[", "]", "「", "」", "&", "・", ":-)",
+            ".", ",", "-", "/")))
     }
 }

@@ -4,7 +4,7 @@ package org.mozkey.inputmethod.keyboard
 enum class FunctionKey {
     BACKSPACE, ENTER, SPACE, LEFT, RIGHT,
     MODE_KANA, MODE_ALPHABET, MODE_SYMBOL, MODE_NUMBER, MODE_CYCLE,
-    SHIFT, SYMBOL_PAGE, SWITCH_IME, COMMIT_UNDO, NONE,
+    SHIFT, SYMBOL_PAGE, SWITCH_IME, COMMIT_UNDO, TOGGLE_LEFT_NUMBER, NONE,
 }
 
 sealed class KeyAction {
@@ -194,8 +194,15 @@ object KeyboardLayouts {
         mode: KeyboardMode,
         showSwitchKey: Boolean = true,
         split: Boolean = false,
+        leftNumber: Boolean = false,
     ): KeyboardLayout = when (mode) {
-        KeyboardMode.KANA_FLICK -> if (split) kanaFlickSplit(showSwitchKey) else kanaFlick(showSwitchKey)
+        // The left-number variant exists only where its ↔ toggle key does:
+        // split kana flick with the 🌐 switch key hidden.
+        KeyboardMode.KANA_FLICK -> when {
+            split && !showSwitchKey && leftNumber -> kanaFlickSplitLeftNumber()
+            split -> kanaFlickSplit(showSwitchKey)
+            else -> kanaFlick(showSwitchKey)
+        }
         KeyboardMode.KANA_QWERTY -> if (split) kanaQwertySplit(showSwitchKey) else kanaQwerty(showSwitchKey)
         KeyboardMode.ALPHABET -> if (split) alphabetSplit(showSwitchKey) else alphabet(showSwitchKey)
         KeyboardMode.NUMBER -> if (split) numberSplit(showSwitchKey) else number(showSwitchKey)
@@ -266,6 +273,7 @@ object KeyboardLayouts {
     const val LABEL_SPACE = "空白"
     const val LABEL_SWITCH_IME = "🌐"
     const val LABEL_COMMIT_UNDO = "↩"
+    const val LABEL_LEFT_NUMBER_TOGGLE = "↔"
     const val LABEL_SMALL_DAKUTEN = "小゛゜"
     const val LABEL_SHIFT = "⇧"
 
@@ -469,14 +477,90 @@ object KeyboardLayouts {
                 flick("わをんー〜", "0+/-<"),
                 flick("、。？！…", "#,?!>"),
                 spacer(),
-                // While composing, this 🌐 becomes 小゛゜ like the left one
-                // (Gboard's split kana layout); it returns on commit.
-                switchKeySlot(showSwitchKey).let {
-                    Key(it.label, it.action, weight = it.weight, functional = it.functional,
-                        composingAlt = smallDakutenKey())
+                // While composing, this key becomes 小゛゜ like the left one
+                // (Gboard's split kana layout); it returns on commit. With
+                // the 🌐 switch key hidden it is the ↔ toggle instead: a tap
+                // while not composing swaps the left block for the number
+                // pad (kanaFlickSplitLeftNumber), like Gboard.
+                if (showSwitchKey) {
+                    switchKeySlot(showSwitchKey).let {
+                        Key(it.label, it.action, weight = it.weight, functional = it.functional,
+                            composingAlt = smallDakutenKey())
+                    }
+                } else {
+                    fn(LABEL_LEFT_NUMBER_TOGGLE, FunctionKey.TOGGLE_LEFT_NUMBER).let {
+                        Key(it.label, it.action, weight = it.weight, functional = it.functional,
+                            composingAlt = smallDakutenKey())
+                    }
                 },
                 flick("わをんー〜", "0+/-<"),
                 flick("、。？！…", "#,?!>"),
+                fn(LABEL_ENTER, FunctionKey.ENTER),
+            ),
+        ),
+    )
+
+    /**
+     * Split kana flick with the left block swapped for a number pad, like
+     * Gboard's ↔ toggle (only with the 🌐 switch key hidden; the toggle key
+     * sits in its slot at the right block's bottom left). Both blocks are
+     * five keys wide; the spacer is 3.125 so each block keeps the plain
+     * split kana block's share of the width (4/10.5 = 5/13.125) and the
+     * central blank does not move when toggling. While composing the ↔
+     * becomes 小゛゜, so the toggle can only be tapped with no composition;
+     * after commit it returns as ↔ with the left block still numbers.
+     */
+    private fun kanaFlickSplitLeftNumber() = KeyboardLayout(
+        rows = listOf(
+            listOf(
+                flickText("!?#", "!", "?", "#", null, null),
+                digitKey("1"), digitKey("2"), digitKey("3"),
+                flickText("()", "(", ")", null, ")", null),
+                spacer(3.125f),
+                fn(LABEL_COMMIT_UNDO, FunctionKey.COMMIT_UNDO),
+                kana("あいうえお"),
+                kana("かきくけこ"),
+                kana("さしすせそ"),
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
+            ),
+            listOf(
+                text(":-)"),
+                digitKey("4"), digitKey("5"), digitKey("6"),
+                flickText("「」", "「", "」", null, "」", null),
+                spacer(3.125f),
+                fn("←", FunctionKey.LEFT, repeatable = true),
+                kana("たちつてと"),
+                kana("なにぬねの"),
+                kana("はひふへほ"),
+                fn("→", FunctionKey.RIGHT, repeatable = true),
+            ),
+            listOf(
+                fn("☺", FunctionKey.MODE_SYMBOL),
+                digitKey("7"), digitKey("8"), digitKey("9"),
+                flickText("[]", "[", "]", null, "]", null),
+                spacer(3.125f),
+                text("&"),
+                kana("まみむめも"),
+                kana("や(ゆ)よ"),
+                kana("らりるれろ"),
+                fn(LABEL_SPACE, FunctionKey.SPACE),
+            ),
+            listOf(
+                cycleKey(),
+                fn("()[]", FunctionKey.MODE_SYMBOL),
+                digitKey("0"),
+                flickText(".,-/", ".", ",", "-", "/", null),
+                text("・"),
+                spacer(3.125f),
+                fn(LABEL_LEFT_NUMBER_TOGGLE, FunctionKey.TOGGLE_LEFT_NUMBER).let {
+                    Key(it.label, it.action, weight = it.weight, functional = it.functional,
+                        composingAlt = smallDakutenKey())
+                },
+                smallDakutenKey(),
+                kana("わをんー〜"),
+                // 。 on tap (Gboard's label), 、？！… on flicks: the same
+                // codes as the plain 、。？！… key, reordered.
+                flick("。、？！…", ",#?!>"),
                 fn(LABEL_ENTER, FunctionKey.ENTER),
             ),
         ),
