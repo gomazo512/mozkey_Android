@@ -113,5 +113,5 @@
     <string name="settings_long_press">長押し判定 %1$d ms（フリック・⏎・🌐共通）</string>
     <string name="settings_live_delay">ライブ変換の遅延 %1$d ms</string>
     <string name="settings_hold_punctuation">句読点で確定しない</string>
-    <string name="settings_hold_punctuation_note">変換中に句読点を打っても確定せず、確定後に付けます</string>
+    <string name="settings_hold_punctuation_note">変換中に句読点を打つと、現在の候補で確定して句読点を付け、入力を続けられます</string>
 </resources>

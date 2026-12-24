@@ -1,13 +1,18 @@
 package org.mozkey.inputmethod.engine
 
 /**
- * Punctuation held while composing (句読点で確定しない): sending it to Mozc
- * would force-commit and discard the conversion, so it is kept here and
- * appended right after the composition commits.
+ * Punctuation typed while composing (句読点で確定しない): sending it to Mozc
+ * would force-commit and discard the conversion, so it is kept here while the
+ * service commits the composition as it stands (SUBMIT, keeping the current
+ * candidates), and appended right after that commit. Typing then continues as
+ * a new composition, so the punctuation stays where it was typed instead of
+ * drifting to the end of the sentence.
  *
  * State transitions, driven by each Mozc output:
  * - commit with no preedit left: the held punctuation is appended after the
- *   committed text ([onOutput] returns it) and cleared.
+ *   committed text ([onOutput] returns it) and cleared. Consecutive
+ *   punctuation typed before the commit output arrives accumulates here and
+ *   is appended together, in typed order.
  * - commit with preedit remaining (one segment of several): kept.
  * - no commit and no preedit: the composition was deleted or cancelled
  *   without committing, so the held punctuation is discarded instead of

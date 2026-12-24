@@ -76,7 +76,10 @@ class MozkeyInputMethodService :
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
 
-    /** Punctuation held while composing (句読点ホールド), appended after the commit. */
+    /**
+     * Punctuation typed while composing (句読点ホールド), held only until the
+     * SUBMIT it triggers commits the composition, then appended right after it.
+     */
     private val pendingPunctuation = PendingPunctuation()
 
     /** Left space, panel (candidate bar + keyboard) and right space of the input view. */
@@ -491,7 +494,18 @@ class MozkeyInputMethodService :
         when (action) {
             is KeyAction.MozcChar -> {
                 // Punctuation sent to Mozc force-commits the composition and
-                // discards the conversion. Hold it and append after commit.
+                // discards the conversion. Instead hold it, commit the
+                // composition as it stands (SUBMIT keeps the current
+                // candidates, as the ⏎ long press does), and append the
+                // punctuation right after that commit (see render). Typing
+                // then continues as a new composition, so punctuation typed
+                // mid-sentence stays where it was typed: 明日は、旅行です。
+                // not 明日は旅行です、。 Consecutive punctuation accumulates
+                // in the hold and is appended together after the one commit.
+                // The commit undo is not offered for such a commit: Mozc
+                // never saw the punctuation, so its UNDO would delete only
+                // the committed text and leave the punctuation behind
+                // (render invalidates the undo when it appends).
                 val held = if (prefs.holdPunctuation && (hasComposition || inFlight > 0)) {
                     heldPunctuation(action.code)
                 } else {
@@ -499,6 +513,7 @@ class MozkeyInputMethodService :
                 }
                 if (held != null) {
                     pendingPunctuation.hold(held)
+                    sendSessionCommand(MozcMessages.command(SessionCommand.CommandType.SUBMIT))
                 } else {
                     sendMozcKey(MozcMessages.charKey(action.code), isCharacter = true)
                 }
