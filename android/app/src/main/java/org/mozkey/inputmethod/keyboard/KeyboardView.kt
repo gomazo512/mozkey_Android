@@ -116,6 +116,24 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     /** True while a composition is in progress; keys with a composing alt swap to it. */
     private var composing = false
 
+    /**
+     * True while a commit can be taken back: the split kana layout's commit
+     * undo key (in the hidden 🌐 slot) is lit and fires; otherwise it is
+     * greyed and inert. Kept in step with the candidate bar's undo chip by
+     * the service.
+     */
+    private var commitUndoActive = false
+
+    fun setCommitUndoActive(value: Boolean) {
+        if (commitUndoActive != value) {
+            commitUndoActive = value
+            invalidate()
+        }
+    }
+
+    private fun isCommitUndoKey(key: Key): Boolean =
+        (key.action as? KeyAction.Function)?.key == FunctionKey.COMMIT_UNDO
+
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -323,11 +341,15 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
             val key = item.key
             if (key.invisible) continue
             val rect = item.rect
+            val effective = effectiveKey(key)
+            // The commit undo key is greyed and inert until a commit can be
+            // taken back; it never even looks pressed while inactive.
+            val undoKey = isCommitUndoKey(effective)
             // An armed trim flick will not fire the key it started on: drawn unpressed.
-            val pressed = touch != null && touch.placed === item && touch.trim?.armed != true
+            val pressed = touch != null && touch.placed === item && touch.trim?.armed != true &&
+                (!undoKey || commitUndoActive)
             // Without the guide, the character key under an armed trim flick shows "っ".
             val trimHere = !guide && item === trimKey
-            val effective = effectiveKey(key)
             val shiftOn = shifted && (effective.action as? KeyAction.Function)?.key == FunctionKey.SHIFT
 
             // With the flick guide the pressed key stands for "no flick" and is
@@ -357,7 +379,11 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
             }
             if (trimHere) label = TurnTables.TRIM_OUTPUT
 
-            labelPaint.color = if (accented) theme.onAccent else theme.text
+            labelPaint.color = when {
+                accented -> theme.onAccent
+                undoKey && !commitUndoActive -> theme.hintText
+                else -> theme.text
+            }
             val base = rect.height() * if (effective.functional || label.length > 1) 0.30f else 0.42f
             labelPaint.textSize = base
             // Long labels ("space", "小゛゜") must not overflow the key.
@@ -776,6 +802,9 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
                 releaseActive(fire = true)
                 val index = event.actionIndex
                 val item = findKey(event.getX(index), event.getY(index)) ?: return true
+                // The inactive commit undo key does nothing at all: no fire,
+                // no haptic, no trim flick start.
+                if (isCommitUndoKey(effectiveKey(item.key)) && !commitUndoActive) return true
                 val touch = ActiveTouch(event.getPointerId(index), item, event.getX(index), event.getY(index))
                 val turnRoot = if (turnNumbersEnabled) item.key.turnRoot else item.key.turnRootWithoutNumbers
                 if (turnFlickEnabled && turnRoot != null) {
@@ -887,7 +916,9 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
                 val key = touch.placed.key
                 val flick = if (touch.direction >= 0) key.flicks.getOrNull(touch.direction) else null
                 // A flick toward a direction without a target falls back to the center.
-                fire(flick?.action ?: effectiveKey(key).action)
+                // The commit undo key fires only while still active at release.
+                val action = flick?.action ?: effectiveKey(key).action
+                if (!isCommitUndoKey(effectiveKey(key)) || commitUndoActive) fire(action)
             }
         }
         invalidate()

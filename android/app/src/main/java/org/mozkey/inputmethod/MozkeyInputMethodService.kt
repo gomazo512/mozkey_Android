@@ -378,6 +378,7 @@ class MozkeyInputMethodService :
         if (commitUndo.depth > 0) {
             commitUndo.onCursorReport(newSelStart, newSelEnd, composing = candidatesStart >= 0)
             if (commitUndo.depth == 0 && undoChipShown) applyCandidateBar()
+            updateCommitUndoKey()
         }
         // The user (or the app) moved the cursor out of the text being composed:
         // leave that text as it is and start over. A report without a composing
@@ -587,6 +588,10 @@ class MozkeyInputMethodService :
                 if (!switchToNextInputMethod(false)) {
                     getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
                 }
+            // The split kana layout's ↩ key (in the hidden 🌐 slot): the same
+            // undo as the candidate bar's chip. requestCommitUndo rechecks
+            // every condition, so an inactive tap that slips through is inert.
+            FunctionKey.COMMIT_UNDO -> requestCommitUndo()
             FunctionKey.NONE -> Unit
         }
     }
@@ -950,20 +955,29 @@ class MozkeyInputMethodService :
         applyCandidateBar(bar)
     }
 
+    /** Whether a commit undo is on offer right now (chip and ↩ key alike). */
+    private fun commitUndoOffered(): Boolean = CommitUndoState.shouldOfferChip(
+        enabled = prefs.commitUndo,
+        kanaMode = isKanaMode,
+        fieldAllowsRewrite = fieldAllowsTextRewrite,
+        undoAvailable = lastUndoAvailable,
+        depth = commitUndo.depth,
+    )
+
+    /** Lights or greys the split kana layout's ↩ key, in step with the chip. */
+    private fun updateCommitUndoKey() {
+        keyboardView?.setCommitUndoActive(commitUndoOffered())
+    }
+
     /**
      * Shows the candidates of the last output, led by the undo chip while a commit
      * can be taken back. Called again (without a new output) when the undo ends.
      */
     private fun applyCandidateBar(bar: CandidateBarView? = candidateBar) {
-        if (bar == null) return
-        val offer = CommitUndoState.shouldOfferChip(
-            enabled = prefs.commitUndo,
-            kanaMode = isKanaMode,
-            fieldAllowsRewrite = fieldAllowsTextRewrite,
-            undoAvailable = lastUndoAvailable,
-            depth = commitUndo.depth,
-        )
+        val offer = commitUndoOffered()
         undoChipShown = offer
+        keyboardView?.setCommitUndoActive(offer)
+        if (bar == null) return
         if (offer) {
             val list = ArrayList<CandidateBarView.Candidate>(candidateBase.size + 1)
             list.add(CandidateBarView.Candidate(UNDO_ID, UNDO_LABEL, null))
@@ -979,7 +993,7 @@ class MozkeyInputMethodService :
     /** Stops offering the commit undo (Mozc's stack is left alone: no command is sent). */
     private fun dropCommitUndo() {
         commitUndo.invalidate()
-        if (undoChipShown) applyCandidateBar()
+        if (undoChipShown) applyCandidateBar() else updateCommitUndoKey()
     }
 
     /**
@@ -990,9 +1004,7 @@ class MozkeyInputMethodService :
     private fun requestCommitUndo() {
         val commit = commitUndo.top
         val connection = currentInputConnection
-        val offered = CommitUndoState.shouldOfferChip(
-            prefs.commitUndo, isKanaMode, fieldAllowsTextRewrite, lastUndoAvailable, commitUndo.depth,
-        )
+        val offered = commitUndoOffered()
         // A tap while a command is on its way (a quick second tap on the chip) is
         // ignored: the answer may still change what the next UNDO would take back.
         if (inFlight > 0) return
@@ -1166,6 +1178,9 @@ class MozkeyInputMethodService :
         // Split kana: the right 🌐 is 小゛゜ while composing, 🌐 again after commit.
         keyboard.setComposing(hasComposition)
         keyboard.setSpaceLabel(if (hasComposition && isKanaMode) "変換" else null)
+        // The ↩ key follows the same offer as the undo chip; this runs on
+        // every output, abandon and layout change.
+        keyboard.setCommitUndoActive(commitUndoOffered())
     }
 
     companion object {

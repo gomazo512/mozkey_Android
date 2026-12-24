@@ -4,7 +4,7 @@ package org.mozkey.inputmethod.keyboard
 enum class FunctionKey {
     BACKSPACE, ENTER, SPACE, LEFT, RIGHT,
     MODE_KANA, MODE_ALPHABET, MODE_SYMBOL, MODE_NUMBER, MODE_CYCLE,
-    SHIFT, SYMBOL_PAGE, SWITCH_IME, NONE,
+    SHIFT, SYMBOL_PAGE, SWITCH_IME, COMMIT_UNDO, NONE,
 }
 
 sealed class KeyAction {
@@ -265,6 +265,7 @@ object KeyboardLayouts {
     const val LABEL_ENTER = "⏎"
     const val LABEL_SPACE = "空白"
     const val LABEL_SWITCH_IME = "🌐"
+    const val LABEL_COMMIT_UNDO = "↩"
     const val LABEL_SMALL_DAKUTEN = "小゛゜"
     const val LABEL_SHIFT = "⇧"
 
@@ -424,7 +425,13 @@ object KeyboardLayouts {
     private fun kanaFlickSplit(showSwitchKey: Boolean) = KeyboardLayout(
         rows = listOf(
             listOf(
-                switchKeySlot(showSwitchKey),
+                // With the 🌐 switch key hidden, its slot is the commit undo
+                // key (like Gboard): lit only right after a commit that can
+                // be taken back, inert (greyed) otherwise. KeyboardView
+                // holds the lit state; the service keeps it in step with
+                // the candidate bar's undo chip.
+                if (showSwitchKey) switchKeySlot(showSwitchKey)
+                else fn(LABEL_COMMIT_UNDO, FunctionKey.COMMIT_UNDO),
                 flick("あいうえお", "1_;:@"),
                 flick("かきくけこ", "2abc|"),
                 flick("さしすせそ", "3def~"),
