@@ -99,6 +99,18 @@ class MozkeyInputMethodService :
     /** Left space, panel (candidate bar + keyboard) and right space of the input view. */
     private var dockViews: Array<View>? = null
 
+    /**
+     * The last window insets applied to the input view root (navigation bar
+     * clearance etc.). A rebuild while the keyboard is showing (candidate
+     * bar settings changed from the settings screen's trial field) creates
+     * a fresh root that the system does not necessarily redeliver insets
+     * to, so the new root starts from these values; without them the
+     * bottom key row sinks into the navigation bar area.
+     */
+    private var lastInsetsLeft = 0
+    private var lastInsetsRight = 0
+    private var lastInsetsBottom = 0
+
     private var mode = KeyboardMode.KANA_FLICK
     private var shift = ShiftState.OFF
 
@@ -324,6 +336,10 @@ class MozkeyInputMethodService :
         // where its touches are swallowed. Keep the clearance the bar would take
         // if it were shown, so the bottom row always stays clear of that area.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            // Start from the last insets seen: on a rebuild while showing,
+            // fresh insets may not be delivered to the new root at all.
+            root.setPadding(lastInsetsLeft, 0, lastInsetsRight, lastInsetsBottom)
+            keyboard.overflowBottom = lastInsetsBottom.toFloat()
             root.setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(
                     WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
@@ -332,6 +348,9 @@ class MozkeyInputMethodService :
                     WindowInsets.Type.navigationBars()
                 ).bottom
                 val bottom = maxOf(bars.bottom, navBottom)
+                lastInsetsLeft = bars.left
+                lastInsetsRight = bars.right
+                lastInsetsBottom = bottom
                 view.setPadding(bars.left, 0, bars.right, bottom)
                 keyboard.overflowBottom = bottom.toFloat()
                 insets
@@ -352,7 +371,31 @@ class MozkeyInputMethodService :
         }
         applyPanelVisibility()
         updateKeyboard()
+        // A rebuild keeps the candidates that were showing.
+        applyCandidateBar()
         return root
+    }
+
+    /**
+     * Rebuilds the input view in place (theme / candidate bar settings).
+     * Replacing the content view of the showing IME window does not by
+     * itself guarantee a window resize or a fresh insets delivery, so ask
+     * for both explicitly: the window height wraps the new content (a
+     * taller candidate bar grows the window upward instead of pushing
+     * the keyboard off the bottom) and the insets are re-applied.
+     */
+    private fun rebuildInputView() {
+        val view = onCreateInputView()
+        setInputView(view)
+        view.requestApplyInsets()
+        window?.window?.apply {
+            setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            decorView.requestLayout()
+        }
+        view.requestLayout()
     }
 
     /** The split (two-thumb) layout is in effect: wide screen and the setting on. */
@@ -548,7 +591,7 @@ class MozkeyInputMethodService :
             // and content, so likewise.
             Prefs.KEY_KEYBOARD_THEME, Prefs.KEY_KEY_BORDERS, Prefs.KEY_CANDIDATE_ROWS,
             Prefs.KEY_CANDIDATE_ROW_HEIGHT, Prefs.KEY_CANDIDATE_FONT_SIZE ->
-                setInputView(onCreateInputView())
+                rebuildInputView()
             Prefs.KEY_FLICK_PREVIEW -> keyboardView?.flickPreviewEnabled = prefs.flickPreview
             Prefs.KEY_FLICK_SENSITIVITY ->
                 keyboardView?.flickThresholdDp = prefs.flickThresholdDp.toFloat()
