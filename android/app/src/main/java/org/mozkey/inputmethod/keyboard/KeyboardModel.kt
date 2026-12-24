@@ -4,7 +4,7 @@ package org.mozkey.inputmethod.keyboard
 enum class FunctionKey {
     BACKSPACE, ENTER, SPACE, LEFT, RIGHT,
     MODE_KANA, MODE_ALPHABET, MODE_SYMBOL, MODE_NUMBER, MODE_CYCLE,
-    SHIFT, SYMBOL_PAGE, SWITCH_IME, COMMIT_UNDO, TOGGLE_LEFT_NUMBER, NONE,
+    SHIFT, SYMBOL_PAGE, SWITCH_IME, COMMIT_UNDO, TOGGLE_LEFT_NUMBER, MODE_EMOJI, NONE,
 }
 
 sealed class KeyAction {
@@ -274,6 +274,7 @@ object KeyboardLayouts {
     const val LABEL_SWITCH_IME = "🌐"
     const val LABEL_COMMIT_UNDO = "↩"
     const val LABEL_LEFT_NUMBER_TOGGLE = "↔"
+    const val LABEL_EMOJI = "☺"
     const val LABEL_SMALL_DAKUTEN = "小゛゜"
     const val LABEL_SHIFT = "⇧"
 
@@ -295,7 +296,9 @@ object KeyboardLayouts {
                 fn("→", FunctionKey.RIGHT, repeatable = true),
             ),
             listOf(
-                fn("記号", FunctionKey.MODE_SYMBOL),
+                // Like Gboard, the kana layout's symbol key opens the emoji
+                // picker; symbol mode is reached from ()[] / QWERTY's 記号.
+                fn(LABEL_EMOJI, FunctionKey.MODE_EMOJI),
                 kana("まみむめも"),
                 kana("や(ゆ)よ"),
                 kana("らりるれろ"),
@@ -461,7 +464,7 @@ object KeyboardLayouts {
                 fn("→", FunctionKey.RIGHT, repeatable = true),
             ),
             listOf(
-                fn("記号", FunctionKey.MODE_SYMBOL),
+                fn(LABEL_EMOJI, FunctionKey.MODE_EMOJI),
                 flick("まみむめも", "7pqrs"),
                 flick("や(ゆ)よ", "8tuv^"),
                 flick("らりるれろ", "9wxyz"),
@@ -535,7 +538,7 @@ object KeyboardLayouts {
                 fn("→", FunctionKey.RIGHT, repeatable = true),
             ),
             listOf(
-                fn("☺", FunctionKey.MODE_SYMBOL),
+                fn(LABEL_EMOJI, FunctionKey.MODE_EMOJI),
                 digitKey("7"), digitKey("8"), digitKey("9"),
                 flickText("[]", "[", "]", null, "]", null),
                 spacer(3.125f),

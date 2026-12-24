@@ -321,10 +321,11 @@ class LayoutInvariantTest {
         assertEquals(listOf("あA1", "()[]", "0", ".,-/", "・", "", "↔", "小゛゜", "わ", "。", "⏎"),
             layout.rows[3].map { it.label })
         // ↩ commit undo (same lit condition as the plain split layout),
-        // the cycle key, and ☺ / ()[] into symbol mode.
+        // the cycle key, ☺ into the emoji picker and ()[] into symbol mode.
         assertEquals(1, functionKeys(layout, FunctionKey.COMMIT_UNDO))
         assertEquals(1, functionKeys(layout, FunctionKey.MODE_CYCLE))
-        assertEquals(2, functionKeys(layout, FunctionKey.MODE_SYMBOL))
+        assertEquals(1, functionKeys(layout, FunctionKey.MODE_EMOJI))
+        assertEquals(1, functionKeys(layout, FunctionKey.MODE_SYMBOL))
         assertEquals(1, functionKeys(layout, FunctionKey.SPACE))
         // While composing ↔ becomes 小゛゜ (so it cannot be tapped then);
         // the 小゛゜ beside it is always there.
@@ -366,5 +367,44 @@ class LayoutInvariantTest {
         assertTrue(texts(layout).containsAll(listOf(
             "!", "?", "#", "(", ")", "[", "]", "「", "」", "&", "・", ":-)",
             ".", ",", "-", "/")))
+    }
+
+    @Test
+    fun emojiKeyOnlyOnKanaFlick() {
+        // Like Gboard, the kana flick layout's 記号 key is the ☺ emoji key
+        // (split and not, and the left-number variant's ☺ too). Every
+        // other mode keeps its 記号 key into symbol mode, so symbol input
+        // is never lost.
+        for (mode in KeyboardMode.entries) {
+            for (split in listOf(false, true)) {
+                for (switchKey in listOf(true, false)) {
+                    for (leftNumber in listOf(false, true)) {
+                        val name = "$mode split=$split switchKey=$switchKey leftNumber=$leftNumber"
+                        val layout = KeyboardLayouts.forMode(mode, switchKey, split, leftNumber)
+                        assertEquals(name,
+                            if (mode == KeyboardMode.KANA_FLICK) 1 else 0,
+                            functionKeys(layout, FunctionKey.MODE_EMOJI))
+                        val emojiKey = layout.rows.flatten().firstOrNull {
+                            (it.action as? KeyAction.Function)?.key == FunctionKey.MODE_EMOJI
+                        }
+                        if (emojiKey != null) {
+                            assertEquals(name, KeyboardLayouts.LABEL_EMOJI, emojiKey.label)
+                        }
+                        // Symbol mode stays reachable where it was: the
+                        // QWERTY layouts' 記号 and the left-number ()[].
+                        val symbolKeys = functionKeys(layout, FunctionKey.MODE_SYMBOL)
+                        when {
+                            mode == KeyboardMode.KANA_QWERTY ||
+                                mode == KeyboardMode.ALPHABET ->
+                                assertEquals(name, 1, symbolKeys)
+                            mode == KeyboardMode.KANA_FLICK && split && !switchKey && leftNumber ->
+                                assertEquals(name, 1, symbolKeys)
+                            mode == KeyboardMode.KANA_FLICK ->
+                                assertEquals(name, 0, symbolKeys)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

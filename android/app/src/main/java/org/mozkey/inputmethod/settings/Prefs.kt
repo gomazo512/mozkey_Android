@@ -201,6 +201,15 @@ class Prefs(context: Context) {
         get() = raw.getBoolean(KEY_SHOW_IME_SWITCH_KEY, true)
         set(value) = raw.edit().putBoolean(KEY_SHOW_IME_SWITCH_KEY, value).apply()
 
+    /**
+     * Recently used emoji for the picker's recent tab, newest first, as one
+     * string joined by the unit separator (see RecentEmojis). Not a user
+     * setting; it is only stored here because this is the app's store.
+     */
+    var recentEmojiText: String
+        get() = runCatching { raw.getString(KEY_RECENT_EMOJI, "") }.getOrNull() ?: ""
+        set(value) = raw.edit().putString(KEY_RECENT_EMOJI, value).apply()
+
     companion object {
         private const val FILE = "mozkey"
         const val KEY_KANA_LAYOUT = "kana_layout"
@@ -224,6 +233,7 @@ class Prefs(context: Context) {
         const val STYLE_TURN = "turn"
         const val KEY_TRIM_FLICK = "trim_flick"
         const val KEY_TURN_NUMBERS = "turn_numbers"
+        const val KEY_RECENT_EMOJI = "recent_emoji"
         const val KEY_KEYBOARD_THEME = "keyboard_theme"
         const val KEY_KEY_BORDERS = "key_borders"
         const val DEFAULT_KEYBOARD_THEME = "system"

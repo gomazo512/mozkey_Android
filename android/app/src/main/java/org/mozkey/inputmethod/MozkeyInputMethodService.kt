@@ -38,13 +38,16 @@ import org.mozkey.inputmethod.engine.PhraseHistory
 import org.mozkey.inputmethod.keyboard.CandidateBarView
 import org.mozkey.inputmethod.keyboard.CandidatePacking
 import org.mozkey.inputmethod.keyboard.CursorExpectation
+import org.mozkey.inputmethod.keyboard.EmojiPickerView
 import org.mozkey.inputmethod.keyboard.FunctionKey
 import org.mozkey.inputmethod.keyboard.KeyAction
+import org.mozkey.inputmethod.keyboard.KeyboardLayout
 import org.mozkey.inputmethod.keyboard.KeyboardLayouts
 import org.mozkey.inputmethod.keyboard.KeyboardMode
 import org.mozkey.inputmethod.keyboard.KeyboardView
 import org.mozkey.inputmethod.keyboard.LatinVariants
 import org.mozkey.inputmethod.keyboard.LatinWordTracker
+import org.mozkey.inputmethod.keyboard.RecentEmojis
 import org.mozkey.inputmethod.keyboard.Theme
 import org.mozkey.inputmethod.settings.KeyboardDock
 import org.mozkey.inputmethod.settings.Prefs
@@ -74,6 +77,10 @@ class MozkeyInputMethodService :
 
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
+    private var emojiPicker: EmojiPickerView? = null
+
+    /** The emoji picker is showing instead of the keyboard (same height). */
+    private var emojiOpen = false
 
     /** Left space, panel (candidate bar + keyboard) and right space of the input view. */
     private var dockViews: Array<View>? = null
@@ -258,6 +265,21 @@ class MozkeyInputMethodService :
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
 
+        // The emoji picker takes the keyboard's place at exactly the
+        // keyboard's height (220 dp x the height setting, plus its
+        // padding), under the same candidate bar, so opening it never
+        // moves the app content above.
+        val picker = EmojiPickerView(this)
+        picker.hapticEnabled = prefs.haptic
+        picker.onEmoji = { commitEmoji(it) }
+        picker.onBackspace = { onFunctionKey(FunctionKey.BACKSPACE) }
+        picker.onBack = { closeEmojiPicker() }
+        picker.visibility = View.GONE
+        panel.addView(
+            picker,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboardAreaHeightPx()),
+        )
+
         // Since Android 15 an IME that targets API 35+ draws edge to edge, so the
         // keyboard has to keep its keys clear of the navigation bar and cutouts.
         // Some apps hide the navigation bar, which drops the visible bottom inset
@@ -281,8 +303,12 @@ class MozkeyInputMethodService :
 
         keyboardView = keyboard
         candidateBar = bar
+        emojiPicker = picker
         dockViews = arrayOf(spaceLeft, panel, spaceRight)
         applyDock()
+        // A rebuild (theme / candidate bar settings) keeps the picker open.
+        if (emojiOpen) picker.show(RecentEmojis.parse(prefs.recentEmojiText))
+        applyEmojiVisibility()
         updateKeyboard()
         return root
     }
@@ -341,6 +367,7 @@ class MozkeyInputMethodService :
         }
         shift = ShiftState.OFF
         kanaLeftNumber = false
+        emojiOpen = false
 
         enterLabel = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) {
             KeyboardLayouts.LABEL_ENTER
@@ -359,6 +386,8 @@ class MozkeyInputMethodService :
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        emojiOpen = false
+        applyEmojiVisibility()
         abandonComposition(finishInEditor = true)
         resetLatinWord()
         engine.syncData()
@@ -462,7 +491,10 @@ class MozkeyInputMethodService :
             }
             Prefs.KEY_LATIN_VARIANTS -> resetLatinWord()
             Prefs.KEY_COMMIT_UNDO -> dropCommitUndo()
-            Prefs.KEY_HAPTIC -> keyboardView?.hapticEnabled = prefs.haptic
+            Prefs.KEY_HAPTIC -> {
+                keyboardView?.hapticEnabled = prefs.haptic
+                emojiPicker?.hapticEnabled = prefs.haptic
+            }
             Prefs.KEY_LONG_PRESS -> keyboardView?.longPressMs = prefs.longPressMsec.toLong()
             // Colors are read when the views are created, so build them again.
             // The candidate rows, row height and text size change the bar's height
@@ -487,7 +519,10 @@ class MozkeyInputMethodService :
                 updateKeyboard()
                 applyDock()
             }
-            Prefs.KEY_KEYBOARD_HEIGHT -> keyboardView?.heightScale = prefs.keyboardHeightPercent / 100f
+            Prefs.KEY_KEYBOARD_HEIGHT -> {
+                keyboardView?.heightScale = prefs.keyboardHeightPercent / 100f
+                refreshEmojiPickerHeight()
+            }
             Prefs.KEY_KEYBOARD_DOCK, Prefs.KEY_KEYBOARD_DOCK_WIDTH -> applyDock()
             Prefs.KEY_ZENZ, Prefs.KEY_LIVE_CONVERSION -> {
                 if (prefs.zenz && prefs.liveConversion) maybeLoadZenz() else releaseZenz()
@@ -578,6 +613,7 @@ class MozkeyInputMethodService :
                     endLatinWordAtUnknownCursor()
                     sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
                 }
+            FunctionKey.MODE_EMOJI -> openEmojiPicker()
             FunctionKey.MODE_KANA -> switchMode(kanaMode())
             FunctionKey.MODE_ALPHABET -> switchMode(KeyboardMode.ALPHABET)
             FunctionKey.MODE_SYMBOL -> switchMode(KeyboardMode.SYMBOL_1)
@@ -619,6 +655,8 @@ class MozkeyInputMethodService :
     }
 
     private fun switchMode(newMode: KeyboardMode) {
+        emojiOpen = false
+        applyEmojiVisibility()
         if (mode == newMode) return
         // Leaving kana flick drops the left-number variant; coming back
         // starts from the plain both-kana split.
@@ -1181,8 +1219,67 @@ class MozkeyInputMethodService :
         applyDock()
     }
 
+    // ------------------------------------------------------------ emoji picker
+
+    /**
+     * The keyboard area's height in pixels: the same formula KeyboardView
+     * measures itself with (total height x landscape shrink x the height
+     * setting, plus its 4 dp padding top and bottom), so the picker can
+     * stand in for it without the input view changing height.
+     */
+    private fun keyboardAreaHeightPx(): Int {
+        val screenHeightDp = resources.configuration.screenHeightDp
+        val shrink = if (screenHeightDp in 1 until 480) 0.78f else 1f
+        val heightDp = KeyboardLayout.TOTAL_HEIGHT_DP * shrink *
+            (prefs.keyboardHeightPercent / 100f) + 8f
+        return TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, heightDp, resources.displayMetrics,
+        ).toInt()
+    }
+
+    private fun refreshEmojiPickerHeight() {
+        val picker = emojiPicker ?: return
+        val params = picker.layoutParams ?: return
+        val height = keyboardAreaHeightPx()
+        if (params.height != height) {
+            params.height = height
+            picker.layoutParams = params
+        }
+    }
+
+    private fun applyEmojiVisibility() {
+        keyboardView?.visibility = if (emojiOpen) View.GONE else View.VISIBLE
+        emojiPicker?.visibility = if (emojiOpen) View.VISIBLE else View.GONE
+    }
+
+    private fun openEmojiPicker() {
+        // The composition (if any) stays: あいう comes back to it, and
+        // tapping an emoji commits it first (commitDirect).
+        emojiOpen = true
+        emojiPicker?.show(RecentEmojis.parse(prefs.recentEmojiText))
+        applyEmojiVisibility()
+    }
+
+    private fun closeEmojiPicker() {
+        emojiOpen = false
+        applyEmojiVisibility()
+        updateKeyboard()
+    }
+
+    /** An emoji (or kaomoji) tapped in the picker: committed as-is. */
+    private fun commitEmoji(text: String) {
+        if (currentInputConnection == null) return
+        commitDirect(text)
+        val recent = RecentEmojis.updated(RecentEmojis.parse(prefs.recentEmojiText), text)
+        prefs.recentEmojiText = RecentEmojis.serialize(recent)
+        emojiPicker?.updateRecent(recent)
+    }
+
     private fun updateKeyboard() {
         val keyboard = keyboardView ?: return
+        // Rotation / folding can change the landscape shrink.
+        refreshEmojiPickerHeight()
+        applyEmojiVisibility()
         val split = splitActive()
         keyboard.setLayout(
             KeyboardLayouts.forMode(mode, prefs.showImeSwitchKey, split, kanaLeftNumber))

@@ -728,7 +728,9 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
 
     /** Trim flicks are recognized (design notes §12.2.1). */
     override val trimAvailable: Boolean
-        get() = trimFlickEnabled && turnFlickEnabled && layoutHasTurnKeys && !charArea.isEmpty
+        // Not while the emoji picker stands in for the keyboard.
+        get() = visibility == VISIBLE && trimFlickEnabled && turnFlickEnabled &&
+            layoutHasTurnKeys && !charArea.isEmpty
 
     private fun newTrimTracker(downX: Float, downY: Float) = TrimTracker(
         charArea,
