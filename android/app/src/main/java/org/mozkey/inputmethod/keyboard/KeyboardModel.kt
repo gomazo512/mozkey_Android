@@ -167,7 +167,24 @@ class Key(
     }
 }
 
-class KeyboardLayout(val rows: List<List<Key>>, val rowHeightDp: Float)
+/**
+ * A keyboard layout whose total height is the same for every mode, split or
+ * not, so switching keyboards never moves the app content above it. The
+ * per-row height is derived from the row count; the user's height setting
+ * and the landscape shrink scale the total in KeyboardView.
+ */
+class KeyboardLayout(val rows: List<List<Key>>) {
+    init {
+        require(rows.isNotEmpty())
+    }
+
+    val rowHeightDp: Float = TOTAL_HEIGHT_DP / rows.size
+
+    companion object {
+        /** Total keyboard height in dp (the old QWERTY 44 dp x 5 rows). */
+        const val TOTAL_HEIGHT_DP = 220f
+    }
+}
 
 enum class KeyboardMode { KANA_FLICK, KANA_QWERTY, ALPHABET, NUMBER, SYMBOL_1, SYMBOL_2 }
 
@@ -253,7 +270,6 @@ object KeyboardLayouts {
 
     // ---- かな (12 キー・フリック) ---------------------------------------------
     private fun kanaFlick(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 54f,
         rows = listOf(
             listOf(
                 switchKeySlot(showSwitchKey),
@@ -288,7 +304,6 @@ object KeyboardLayouts {
 
     // ---- かな (QWERTY ローマ字) -----------------------------------------------
     private fun kanaQwerty(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 44f,
         rows = listOf(
             textRow("1234567890"),
             "qwertyuiop".map { mozc(it.toString(), it) },
@@ -311,7 +326,6 @@ object KeyboardLayouts {
 
     // ---- 英字 (直接入力) -------------------------------------------------------
     private fun alphabet(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 44f,
         rows = listOf(
             textRow("1234567890"),
             textRow("qwertyuiop"),
@@ -342,7 +356,6 @@ object KeyboardLayouts {
     )
 
     private fun symbols1(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 48f,
         rows = listOf(
             textRow("1234567890"),
             textRow("-/:;()¥&@\""),
@@ -354,7 +367,6 @@ object KeyboardLayouts {
     )
 
     private fun symbols2(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 48f,
         rows = listOf(
             textRow("[]{}#%^*+="),
             textRow("_\\|~<>€$£・"),
@@ -379,7 +391,6 @@ object KeyboardLayouts {
     }
 
     private fun number(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 54f,
         rows = listOf(
             listOf(
                 switchKeySlot(showSwitchKey),
@@ -411,7 +422,6 @@ object KeyboardLayouts {
     // boundary keys duplicated on both sides like Gboard's split keyboard.
 
     private fun kanaFlickSplit(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 54f,
         rows = listOf(
             listOf(
                 switchKeySlot(showSwitchKey),
@@ -466,7 +476,6 @@ object KeyboardLayouts {
     )
 
     private fun numberSplit(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 54f,
         rows = listOf(
             listOf(
                 text("-"), text("+"), text("*"), text("/"),
@@ -515,7 +524,6 @@ object KeyboardLayouts {
             fn(LABEL_ENTER, FunctionKey.ENTER, weight = 1.35f)
 
     private fun kanaQwertySplit(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 44f,
         rows = listOf(
             textRow("12345") + spacer() + textRow("67890"),
             "qwert".map { mozc(it.toString(), it) } + spacer() +
@@ -543,7 +551,6 @@ object KeyboardLayouts {
     )
 
     private fun alphabetSplit(showSwitchKey: Boolean) = KeyboardLayout(
-        rowHeightDp = 44f,
         rows = listOf(
             textRow("12345") + spacer() + textRow("67890"),
             textRow("qwert") + spacer() + textRow("yuiop"),
@@ -590,7 +597,6 @@ object KeyboardLayouts {
     // that used to live here but not in Gboard's page 1 (、。) moved to
     // page 2, so the union of both pages loses nothing.
     private fun symbols1Split() = KeyboardLayout(
-        rowHeightDp = 48f,
         rows = listOf(
             textRow("12345") + spacer() + textRow("67890"),
             textRow("@#¥%&") + spacer() + textRow("-+()/"),
@@ -605,7 +611,6 @@ object KeyboardLayouts {
     )
 
     private fun symbols2Split() = KeyboardLayout(
-        rowHeightDp = 48f,
         rows = listOf(
             textRow("[]{}#") + spacer() + textRow("%^*+="),
             textRow("_\\|~<") + spacer() + textRow(">€$£・"),

@@ -227,4 +227,23 @@ class LayoutInvariantTest {
             }
         }
     }
+
+    @Test
+    fun everyModeHasSameTotalHeight() {
+        // Switching keyboards must not change the keyboard height: every
+        // mode, split or not, totals the same 220 dp (the old QWERTY
+        // height), with the per-row height derived from the row count.
+        for (mode in KeyboardMode.entries) {
+            for (split in listOf(false, true)) {
+                for (switchKey in listOf(true, false)) {
+                    val name = "$mode split=$split switchKey=$switchKey"
+                    val layout = KeyboardLayouts.forMode(mode, switchKey, split)
+                    assertEquals(name, KeyboardLayout.TOTAL_HEIGHT_DP,
+                        layout.rowHeightDp * layout.rows.size, 0.001f)
+                    assertEquals(name, 220f,
+                        layout.rowHeightDp * layout.rows.size, 0.001f)
+                }
+            }
+        }
+    }
 }
