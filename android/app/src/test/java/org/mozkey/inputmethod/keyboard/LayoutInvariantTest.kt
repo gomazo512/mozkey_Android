@@ -10,7 +10,7 @@ import org.junit.Test
  * shown/hidden: exactly one ⏎, a central invisible spacer in every row of a
  * split layout (and none otherwise) except the split QWERTY and number
  * bottom rows, whose single central space occupies the blank instead, and
- * the あ/A/1 cycle key where the mode has one. The symbol modes split like
+ * the あa1 cycle key where the mode has one. The symbol modes split like
  * every other mode.
  */
 class LayoutInvariantTest {
@@ -62,6 +62,43 @@ class LayoutInvariantTest {
                 }
                 assertEquals("$mode split=$split", expected, functionKeys(layout, FunctionKey.MODE_CYCLE))
             }
+        }
+    }
+
+    @Test
+    fun cycleKeyLabelAndHighlightedSegmentFollowMode() {
+        // The label is あa1 (lowercase a, like Gboard) wherever the cycle
+        // key exists, including the left-number split variant.
+        assertEquals("あa1", KeyboardLayouts.LABEL_CYCLE)
+        assertEquals(listOf("あ", "a", "1"), KeyboardLayouts.CYCLE_SEGMENTS)
+        for (mode in KeyboardMode.entries) {
+            for (split in listOf(false, true)) {
+                for (switchKey in listOf(true, false)) {
+                    for (leftNumber in listOf(false, true)) {
+                        val layout = KeyboardLayouts.forMode(mode, switchKey, split, leftNumber)
+                        val labels = layout.rows.flatten()
+                            .filter { (it.action as? KeyAction.Function)?.key == FunctionKey.MODE_CYCLE }
+                            .map { it.label }
+                        assertTrue("$mode split=$split labels=$labels",
+                            labels.all { it == "あa1" })
+                    }
+                }
+            }
+        }
+        // Highlighted segment: kana (both layouts) -> あ, alphabet -> a,
+        // number -> 1, symbol -> none.
+        assertEquals(0, KeyboardLayouts.cycleSegmentFor(KeyboardMode.KANA_FLICK))
+        assertEquals(0, KeyboardLayouts.cycleSegmentFor(KeyboardMode.KANA_QWERTY))
+        assertEquals(1, KeyboardLayouts.cycleSegmentFor(KeyboardMode.ALPHABET))
+        assertEquals(2, KeyboardLayouts.cycleSegmentFor(KeyboardMode.NUMBER))
+        assertEquals(-1, KeyboardLayouts.cycleSegmentFor(KeyboardMode.SYMBOL_1))
+        assertEquals(-1, KeyboardLayouts.cycleSegmentFor(KeyboardMode.SYMBOL_2))
+        // The symbol modes keep their あいう key (split) untouched.
+        for (mode in listOf(KeyboardMode.SYMBOL_1, KeyboardMode.SYMBOL_2)) {
+            val split = KeyboardLayouts.forMode(mode, split = true)
+            val kanaKeys = split.rows.flatten()
+                .filter { (it.action as? KeyAction.Function)?.key == FunctionKey.MODE_KANA }
+            assertEquals("$mode", listOf("あいう"), kanaKeys.map { it.label })
         }
     }
 
@@ -171,7 +208,7 @@ class LayoutInvariantTest {
             (start + space.weight) / total in 0.66..0.70)
         // Key functions and flick symbols are kept: cycle, comma, !?# flicks,
         // 0 with its flick symbols, period, enter.
-        assertEquals(listOf("あA1", ",", "!?#", "空白", "0", ".", "⏎"), bottom.map { it.label })
+        assertEquals(listOf("あa1", ",", "!?#", "空白", "0", ".", "⏎"), bottom.map { it.label })
         val punct = bottom[2]
         assertEquals(listOf("?", "#"),
             punct.flicks.filterNotNull().map { (it.action as KeyAction.Text).text })
@@ -318,7 +355,7 @@ class LayoutInvariantTest {
             layout.rows[1].map { it.label })
         assertEquals(listOf("☺", "7", "8", "9", "[]", "", "&", "ま", "や", "ら", "空白"),
             layout.rows[2].map { it.label })
-        assertEquals(listOf("あA1", "()[]", "0", ".,-/", "・", "", "↔", "小゛゜", "わ", "。", "⏎"),
+        assertEquals(listOf("あa1", "()[]", "0", ".,-/", "・", "", "↔", "小゛゜", "わ", "。", "⏎"),
             layout.rows[3].map { it.label })
         // ↩ commit undo (same lit condition as the plain split layout),
         // the cycle key, ☺ into the emoji picker and ()[] into symbol mode.

@@ -257,14 +257,31 @@ object KeyboardLayouts {
     /** The 小゛゜ key of the 12-key kana layout. */
     private fun smallDakutenKey() = Key(LABEL_SMALL_DAKUTEN, KeyAction.MozcChar('*'.code))
 
-    /** The あ/A/1 mode-cycle key (kana -> alphabet -> number -> kana). */
+    /** The あa1 mode-cycle key (kana -> alphabet -> number -> kana). */
     private fun cycleKey(weight: Float = 1f) = fn(LABEL_CYCLE, FunctionKey.MODE_CYCLE, weight = weight)
 
     /** Central blank of a split layout. */
     private fun spacer(weight: Float = 2.5f) =
         Key("", KeyAction.Function(FunctionKey.NONE), weight = weight, invisible = true)
 
-    const val LABEL_CYCLE = "あA1"
+    const val LABEL_CYCLE = "あa1"
+
+    /** Segments of the cycle key label, in cycle order. */
+    val CYCLE_SEGMENTS = listOf("あ", "a", "1")
+
+    /**
+     * Which [CYCLE_SEGMENTS] entry a mode highlights: kana (flick or
+     * QWERTY, including the left-number split variant, which is still kana
+     * mode) -> あ, alphabet -> a, number -> 1, symbol -> none (-1; the
+     * symbol layouts have no cycle key, their あいう key is unchanged).
+     */
+    fun cycleSegmentFor(mode: KeyboardMode): Int = when (mode) {
+        KeyboardMode.KANA_FLICK, KeyboardMode.KANA_QWERTY -> 0
+        KeyboardMode.ALPHABET -> 1
+        KeyboardMode.NUMBER -> 2
+        KeyboardMode.SYMBOL_1, KeyboardMode.SYMBOL_2 -> -1
+    }
+
     /** A 12-key kana key, with its key codes looked up in [FlickCodes.KANA_KEYS]. */
     private fun kana(labels: String): Key = flick(labels, FlickCodes.KANA_KEYS.getValue(labels))
 
@@ -624,7 +641,7 @@ object KeyboardLayouts {
                 "yuiop".map { mozc(it.toString(), it) },
             "asdfg".map { mozc(it.toString(), it) } + spacer() +
                 "ghjkl".map { mozc(it.toString(), it) } + mozc("ー", '-', weight = 0.7f),
-            // あA1 / ⌫ about 1.4x the letter keys, inside the same block
+            // あa1 / ⌫ about 1.4x the letter keys, inside the same block
             // width: the inner v/b boundary does not move.
             listOf(cycleKey(weight = 1.3f)) +
                 "zxcv".map { mozc(it.toString(), it, weight = 0.925f) } + spacer() +

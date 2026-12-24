@@ -1450,14 +1450,7 @@ class MozkeyInputMethodService :
         keyboard.setLayout(
             KeyboardLayouts.forMode(mode, prefs.showImeSwitchKey, split, kanaLeftNumber))
         keyboard.setShifted(shift != ShiftState.OFF)
-        keyboard.setCycleSegment(
-            when {
-                isKanaMode -> 0
-                mode == KeyboardMode.ALPHABET -> 1
-                mode == KeyboardMode.NUMBER -> 2
-                else -> -1
-            }
-        )
+        keyboard.setCycleSegment(KeyboardLayouts.cycleSegmentFor(mode))
         updateDynamicLabels()
     }
 
