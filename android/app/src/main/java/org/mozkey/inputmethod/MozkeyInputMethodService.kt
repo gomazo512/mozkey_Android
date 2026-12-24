@@ -34,7 +34,6 @@ import org.mozkey.inputmethod.engine.Diagnostics
 import org.mozkey.inputmethod.engine.EnterLongPress
 import org.mozkey.inputmethod.engine.MozcEngine
 import org.mozkey.inputmethod.engine.MozcMessages
-import org.mozkey.inputmethod.engine.PendingPunctuation
 import org.mozkey.inputmethod.engine.PhraseHistory
 import org.mozkey.inputmethod.keyboard.CandidateBarView
 import org.mozkey.inputmethod.keyboard.CandidatePacking
@@ -75,12 +74,6 @@ class MozkeyInputMethodService :
 
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
-
-    /**
-     * Punctuation typed while composing (句読点ホールド), held only until the
-     * SUBMIT it triggers commits the composition, then appended right after it.
-     */
-    private val pendingPunctuation = PendingPunctuation()
 
     /** Left space, panel (candidate bar + keyboard) and right space of the input view. */
     private var dockViews: Array<View>? = null
@@ -492,32 +485,8 @@ class MozkeyInputMethodService :
 
     override fun onKey(action: KeyAction) {
         when (action) {
-            is KeyAction.MozcChar -> {
-                // Punctuation sent to Mozc force-commits the composition and
-                // discards the conversion. Instead hold it, commit the
-                // composition as it stands (SUBMIT keeps the current
-                // candidates, as the ⏎ long press does), and append the
-                // punctuation right after that commit (see render). Typing
-                // then continues as a new composition, so punctuation typed
-                // mid-sentence stays where it was typed: 明日は、旅行です。
-                // not 明日は旅行です、。 Consecutive punctuation accumulates
-                // in the hold and is appended together after the one commit.
-                // The commit undo is not offered for such a commit: Mozc
-                // never saw the punctuation, so its UNDO would delete only
-                // the committed text and leave the punctuation behind
-                // (render invalidates the undo when it appends).
-                val held = if (prefs.holdPunctuation && (hasComposition || inFlight > 0)) {
-                    heldPunctuation(action.code)
-                } else {
-                    null
-                }
-                if (held != null) {
-                    pendingPunctuation.hold(held)
-                    sendSessionCommand(MozcMessages.command(SessionCommand.CommandType.SUBMIT))
-                } else {
-                    sendMozcKey(MozcMessages.charKey(action.code), isCharacter = true)
-                }
-            }
+            is KeyAction.MozcChar ->
+                sendMozcKey(MozcMessages.charKey(action.code), isCharacter = true)
             // Turn flick outputs: each code goes through Mozc in order, exactly as if typed.
             is KeyAction.MozcSequence ->
                 for (code in action.codes) sendMozcKey(MozcMessages.charKey(code), isCharacter = true)
@@ -526,19 +495,6 @@ class MozkeyInputMethodService :
             is KeyAction.Text -> commitDirect(action.text)
             is KeyAction.Function -> onFunctionKey(action.key)
         }
-    }
-
-    /**
-     * The punctuation character a Mozc key code stands for in the current kana
-     * layout, or null when the code is not punctuation. The same code means
-     * different punctuation per layout (flick ',' is 。, QWERTY ',' is 、), and
-     * the flick key's center/down codes ('#', '>') are not the characters
-     * themselves, so the held text is the label character, not the code.
-     */
-    private fun heldPunctuation(code: Int): String? = when (mode) {
-        KeyboardMode.KANA_FLICK -> FLICK_PUNCTUATION[code]
-        KeyboardMode.KANA_QWERTY -> QWERTY_PUNCTUATION[code]
-        else -> null
     }
 
     override fun onLongPress(action: KeyAction): Boolean {
@@ -809,10 +765,6 @@ class MozkeyInputMethodService :
         val connection = currentInputConnection
         val hasPreedit = output.hasPreedit() && output.preedit.segmentCount > 0
         val committed = output.hasResult() && output.result.type == Result.ResultType.STRING
-        // Held punctuation: appended after a final commit, discarded when the
-        // composition vanished without committing (see PendingPunctuation).
-        val appendPunctuation = pendingPunctuation.onOutput(committed, hasPreedit)
-
         // Phrase history learns from commits. The reading of the part that was
         // just committed precedes the reading of what is still being composed.
         val remainingReading =
@@ -842,13 +794,6 @@ class MozkeyInputMethodService :
             }
             if (committed) {
                 connection.commitText(output.result.value, 1)
-                if (appendPunctuation != null) {
-                    connection.commitText(appendPunctuation, 1)
-                    // The editor now ends with punctuation Mozc never saw, so its
-                    // undo stack no longer matches the text before the cursor.
-                    commitUndo.invalidate()
-                    lastUndoAvailable = false
-                }
             }
             if (hasPreedit) {
                 preeditBeforeCursor = showPreedit(connection, output.preedit)
@@ -1113,10 +1058,8 @@ class MozkeyInputMethodService :
         // Count the reuse under the phrase's own reading, not the typed prefix.
         phraseHistory.record(entry.reading, entry.value)
         val connection = currentInputConnection
-        // Punctuation held during the composition goes after the phrase.
-        val punctuation = pendingPunctuation.drain()
         abandonComposition(finishInEditor = false)
-        connection?.commitText(entry.value + punctuation, 1)
+        connection?.commitText(entry.value, 1)
     }
 
     /**
@@ -1163,11 +1106,7 @@ class MozkeyInputMethodService :
         val hadWork = hasComposition || inFlight > 0
         if (finishInEditor && hadWork) {
             currentInputConnection?.finishComposingText()
-            if (!pendingPunctuation.isEmpty) {
-                currentInputConnection?.commitText(pendingPunctuation.drain(), 1)
-            }
         }
-        pendingPunctuation.clear()
         epoch++
         inFlight = 0
         hasComposition = false
@@ -1237,14 +1176,6 @@ class MozkeyInputMethodService :
 
         /** Candidate-bar description shown on history phrases. */
         private const val HISTORY_DESCRIPTION = "履歴"
-
-        /** Punctuation key codes of the 12-key flick layout (、。？！… = #,?!>). */
-        private val FLICK_PUNCTUATION = mapOf(
-            '#'.code to "、", ','.code to "。", '?'.code to "？", '!'.code to "！", '>'.code to "…",
-        )
-
-        /** Punctuation key codes of the kana QWERTY layout (、 and 。 keys). */
-        private val QWERTY_PUNCTUATION = mapOf(','.code to "、", '.'.code to "。")
 
         /** History candidates use reserved negative ids; Mozc's own ids are never negative. */
         private const val HISTORY_ID_BASE = -1_000_000
