@@ -3,7 +3,7 @@ package org.mozkey.inputmethod.keyboard
 /** Keys that are handled by the IME service rather than typed as text. */
 enum class FunctionKey {
     BACKSPACE, ENTER, SPACE, LEFT, RIGHT,
-    MODE_KANA, MODE_ALPHABET, MODE_SYMBOL, MODE_CYCLE,
+    MODE_KANA, MODE_ALPHABET, MODE_SYMBOL, MODE_NUMBER, MODE_CYCLE,
     SHIFT, SYMBOL_PAGE, SWITCH_IME, NONE,
 }
 
@@ -182,8 +182,8 @@ object KeyboardLayouts {
         KeyboardMode.KANA_QWERTY -> if (split) kanaQwertySplit(showSwitchKey) else kanaQwerty(showSwitchKey)
         KeyboardMode.ALPHABET -> if (split) alphabetSplit(showSwitchKey) else alphabet(showSwitchKey)
         KeyboardMode.NUMBER -> if (split) numberSplit(showSwitchKey) else number(showSwitchKey)
-        KeyboardMode.SYMBOL_1 -> if (split) symbols1Split(showSwitchKey) else symbols1(showSwitchKey)
-        KeyboardMode.SYMBOL_2 -> if (split) symbols2Split(showSwitchKey) else symbols2(showSwitchKey)
+        KeyboardMode.SYMBOL_1 -> if (split) symbols1Split() else symbols1(showSwitchKey)
+        KeyboardMode.SYMBOL_2 -> if (split) symbols2Split() else symbols2(showSwitchKey)
     }
 
     private fun fn(label: String, key: FunctionKey, weight: Float = 1f, repeatable: Boolean = false) =
@@ -566,39 +566,48 @@ object KeyboardLayouts {
         ),
     )
 
-    private fun symbolBottomRowSplit(showSwitchKey: Boolean) = listOf(
-        fn("あ", FunctionKey.MODE_KANA),
-        fn("ABC", FunctionKey.MODE_ALPHABET),
-        switchKeySlot(showSwitchKey),
-        fn("space", FunctionKey.SPACE, weight = 1.8f),
-        spacer(),
-        fn("space", FunctionKey.SPACE, weight = 1.8f),
-        fn("←", FunctionKey.LEFT, repeatable = true),
-        fn("→", FunctionKey.RIGHT, repeatable = true),
-        fn(LABEL_ENTER, FunctionKey.ENTER),
+    /**
+     * Bottom row of the split symbol layouts, Gboard-style: あいう back to
+     * kana, comma, 1234 to the number pad, one wide central space, period,
+     * enter. Total weight 12.5 matches the rows above, so their geometry
+     * (and the 2.5 central spacer) is unchanged.
+     */
+    private fun symbolBottomRowSplit() = listOf(
+        fn("あいう", FunctionKey.MODE_KANA, weight = 1.4f),
+        text(",", weight = 1.4f),
+        fn("1234", FunctionKey.MODE_NUMBER, weight = 1.4f),
+        fn("space", FunctionKey.SPACE, weight = 5.2f),
+        text(".", weight = 1.4f),
+        fn(LABEL_ENTER, FunctionKey.ENTER, weight = 1.7f),
     )
 
-    private fun symbols1Split(showSwitchKey: Boolean) = KeyboardLayout(
+    // Split symbol page 1 follows Gboard's split symbol layout. Symbols
+    // that used to live here but not in Gboard's page 1 (、。) moved to
+    // page 2, so the union of both pages loses nothing.
+    private fun symbols1Split() = KeyboardLayout(
         rowHeightDp = 48f,
         rows = listOf(
             textRow("12345") + spacer() + textRow("67890"),
-            textRow("-/:;(") + spacer() + textRow(")¥&@\""),
-            listOf(fn("2/2", FunctionKey.SYMBOL_PAGE)) + textRow(".,?!") + spacer() +
-                textRow("'、。") +
-                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
-            symbolBottomRowSplit(showSwitchKey),
+            textRow("@#¥%&") + spacer() + textRow("-+()/"),
+            // =\< toggles to page 2; the wide page/backspace keys keep both
+            // thumb blocks at width 5, so the inner boundary does not move.
+            listOf(fn("=\\<", FunctionKey.SYMBOL_PAGE, weight = 1.7f)) +
+                "*\"'".map { text(it.toString(), weight = 1.1f) } + spacer() +
+                ":;!?".map { text(it.toString(), weight = 0.925f) } +
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.3f, repeatable = true),
+            symbolBottomRowSplit(),
         ),
     )
 
-    private fun symbols2Split(showSwitchKey: Boolean) = KeyboardLayout(
+    private fun symbols2Split() = KeyboardLayout(
         rowHeightDp = 48f,
         rows = listOf(
             textRow("[]{}#") + spacer() + textRow("%^*+="),
             textRow("_\\|~<") + spacer() + textRow(">€$£・"),
-            listOf(fn("1/2", FunctionKey.SYMBOL_PAGE)) + textRow("「」ー〜") + spacer() +
-                textRow("…＠※") +
+            listOf(fn("=\\<", FunctionKey.SYMBOL_PAGE)) + textRow("「」ー〜") + spacer() +
+                textRow("…＠※、。") +
                 fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
-            symbolBottomRowSplit(showSwitchKey),
+            symbolBottomRowSplit(),
         ),
     )
 

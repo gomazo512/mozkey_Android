@@ -565,6 +565,7 @@ class MozkeyInputMethodService :
             FunctionKey.MODE_KANA -> switchMode(kanaMode())
             FunctionKey.MODE_ALPHABET -> switchMode(KeyboardMode.ALPHABET)
             FunctionKey.MODE_SYMBOL -> switchMode(KeyboardMode.SYMBOL_1)
+            FunctionKey.MODE_NUMBER -> switchMode(KeyboardMode.NUMBER)
             FunctionKey.MODE_CYCLE -> switchMode(
                 when {
                     isKanaMode -> KeyboardMode.ALPHABET

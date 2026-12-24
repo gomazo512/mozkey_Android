@@ -28,11 +28,12 @@ class LayoutInvariantTest {
                     assertEquals(name, 1, functionKeys(layout, FunctionKey.ENTER))
                     for ((rowIndex, row) in layout.rows.withIndex()) {
                         val spacers = row.count { it.invisible }
-                        // Split QWERTY/number bottom row: one central space,
-                        // no spacer.
+                        // Split QWERTY/number/symbol bottom row: one central
+                        // space, no spacer.
                         val centralSpace = split && rowIndex == layout.rows.lastIndex &&
                             (mode == KeyboardMode.ALPHABET || mode == KeyboardMode.KANA_QWERTY ||
-                                mode == KeyboardMode.NUMBER)
+                                mode == KeyboardMode.NUMBER ||
+                                mode == KeyboardMode.SYMBOL_1 || mode == KeyboardMode.SYMBOL_2)
                         assertEquals(
                             "$name row=${row.map { it.label }}",
                             if (split && !centralSpace) 1 else 0, spacers,
@@ -64,13 +65,62 @@ class LayoutInvariantTest {
 
     @Test
     fun symbolSplitKeepsEverySymbol() {
-        for (mode in listOf(KeyboardMode.SYMBOL_1, KeyboardMode.SYMBOL_2)) {
-            fun symbols(split: Boolean): List<String> =
+        // Split page 1 follows Gboard, so symbols move between pages; the
+        // union of both split pages must keep every non-split symbol.
+        fun symbols(split: Boolean): Set<String> =
+            listOf(KeyboardMode.SYMBOL_1, KeyboardMode.SYMBOL_2).flatMap { mode ->
                 KeyboardLayouts.forMode(mode, split = split).rows.flatten()
                     .mapNotNull { (it.action as? KeyAction.Text)?.text }
-                    .sorted()
-            assertEquals("$mode", symbols(false), symbols(true))
+            }.toSet()
+        assertTrue("lost ${symbols(false) - symbols(true)}",
+            symbols(true).containsAll(symbols(false)))
+    }
+
+    @Test
+    fun symbolSplitFollowsGboardLayout() {
+        val layout = KeyboardLayouts.forMode(KeyboardMode.SYMBOL_1, split = true)
+        assertEquals(
+            listOf("1", "2", "3", "4", "5", "", "6", "7", "8", "9", "0"),
+            layout.rows[0].map { it.label })
+        assertEquals(
+            listOf("@", "#", "¥", "%", "&", "", "-", "+", "(", ")", "/"),
+            layout.rows[1].map { it.label })
+        assertEquals(
+            listOf("=\\<", "*", "\"", "'", "", ":", ";", "!", "?", "⌫"),
+            layout.rows[2].map { it.label })
+        assertEquals(FunctionKey.SYMBOL_PAGE,
+            (layout.rows[2].first().action as KeyAction.Function).key)
+        // Both thumb blocks of row 3 keep width 5 around the 2.5 spacer.
+        val row = layout.rows[2]
+        val spacerIndex = row.indexOfFirst { it.invisible }
+        assertEquals(5.0, row.take(spacerIndex).sumOf { it.weight.toDouble() }, 0.001)
+        assertEquals(5.0, row.drop(spacerIndex + 1).sumOf { it.weight.toDouble() }, 0.001)
+        // Bottom row: あいう / comma / 1234 / one central space / period /
+        // enter, total weight matching the rows above.
+        for (mode in listOf(KeyboardMode.SYMBOL_1, KeyboardMode.SYMBOL_2)) {
+            val split = KeyboardLayouts.forMode(mode, split = true)
+            val bottom = split.rows.last()
+            assertEquals("$mode", listOf("あいう", ",", "1234", "space", ".", "⏎"),
+                bottom.map { it.label })
+            assertEquals("$mode", 1, functionKeys(split, FunctionKey.SPACE))
+            assertEquals("$mode", 1, functionKeys(split, FunctionKey.MODE_KANA))
+            assertEquals("$mode", 1, functionKeys(split, FunctionKey.MODE_NUMBER))
+            assertEquals("$mode", 12.5, bottom.sumOf { it.weight.toDouble() }, 0.001)
         }
+        // Page 2 keeps its symbols and gains 、。 from the old page 1.
+        val page2 = KeyboardLayouts.forMode(KeyboardMode.SYMBOL_2, split = true)
+        val page2Text = page2.rows.flatten()
+            .mapNotNull { (it.action as? KeyAction.Text)?.text }.toSet()
+        assertTrue(page2Text.containsAll(
+            listOf("[", "]", "{", "}", "_", "\\", "|", "~", "<", ">",
+                "€", "$", "£", "・", "「", "」", "ー", "〜", "…", "＠", "※", "、", "。")))
+        // Non-split symbol layouts are unchanged.
+        val plain = KeyboardLayouts.forMode(KeyboardMode.SYMBOL_1, split = false)
+        assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+            plain.rows[0].map { it.label })
+        assertEquals("2/2", plain.rows[2].first().label)
+        assertEquals(listOf("あ", "ABC", "🌐", "space", "←", "→", "⏎"),
+            plain.rows.last().map { it.label })
     }
 
     @Test
