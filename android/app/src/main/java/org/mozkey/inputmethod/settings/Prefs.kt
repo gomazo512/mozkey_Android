@@ -211,6 +211,14 @@ class Prefs(context: Context) {
         set(value) = raw.edit().putString(KEY_RECENT_EMOJI, value).apply()
 
     /**
+     * Recently used symbols for the symbol picker's recent category,
+     * newest first, same format as [recentEmojiText]. Not a user setting.
+     */
+    var recentSymbolText: String
+        get() = runCatching { raw.getString(KEY_RECENT_SYMBOL, "") }.getOrNull() ?: ""
+        set(value) = raw.edit().putString(KEY_RECENT_SYMBOL, value).apply()
+
+    /**
      * Clipboard history (see ClipboardHistory for the format), on the
      * device only. Normal items expire after an hour; pinned ones stay.
      */
@@ -242,6 +250,7 @@ class Prefs(context: Context) {
         const val KEY_TRIM_FLICK = "trim_flick"
         const val KEY_TURN_NUMBERS = "turn_numbers"
         const val KEY_RECENT_EMOJI = "recent_emoji"
+        const val KEY_RECENT_SYMBOL = "recent_symbol"
         const val KEY_CLIPBOARD_HISTORY = "clipboard_history"
         const val KEY_KEYBOARD_THEME = "keyboard_theme"
         const val KEY_KEY_BORDERS = "key_borders"

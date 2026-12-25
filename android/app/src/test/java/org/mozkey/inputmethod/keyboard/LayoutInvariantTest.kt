@@ -380,6 +380,26 @@ class LayoutInvariantTest {
             }
         }
 
+        // The !?# symbol picker key exists only in the left-number
+        // layout; the number pad's !?# keeps its flick symbols.
+        for (mode in KeyboardMode.entries) {
+            for (split in listOf(false, true)) {
+                for (switchKey in listOf(true, false)) {
+                    for (leftNumber in listOf(false, true)) {
+                        val name = "$mode split=$split switchKey=$switchKey leftNumber=$leftNumber"
+                        val l = KeyboardLayouts.forMode(mode, switchKey, split, leftNumber)
+                        val expected = if (mode == KeyboardMode.KANA_FLICK && split &&
+                            !switchKey && leftNumber) 1 else 0
+                        assertEquals(name, expected, functionKeys(l, FunctionKey.MODE_SYMBOLS))
+                    }
+                }
+            }
+        }
+        val plainNumber = KeyboardLayouts.forMode(KeyboardMode.NUMBER)
+        val flickBang = plainNumber.rows.flatten().first { it.label == "!?#" }
+        assertEquals(listOf("?", "#"),
+            flickBang.flicks.filterNotNull().map { it.label })
+
         val layout = KeyboardLayouts.forMode(
             KeyboardMode.KANA_FLICK, showSwitchKey = false, split = true, leftNumber = true)
         // Gboard's layout: number pad on the left, kana on the right.
@@ -396,6 +416,7 @@ class LayoutInvariantTest {
         assertEquals(1, functionKeys(layout, FunctionKey.COMMIT_UNDO))
         assertEquals(1, functionKeys(layout, FunctionKey.MODE_CYCLE))
         assertEquals(1, functionKeys(layout, FunctionKey.MODE_EMOJI))
+        assertEquals(1, functionKeys(layout, FunctionKey.MODE_SYMBOLS))
         assertEquals(1, functionKeys(layout, FunctionKey.MODE_SYMBOL))
         assertEquals(1, functionKeys(layout, FunctionKey.SPACE))
         // While composing ↔ becomes 小゛゜ (so it cannot be tapped then);

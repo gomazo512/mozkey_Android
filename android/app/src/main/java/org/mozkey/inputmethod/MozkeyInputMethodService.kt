@@ -54,6 +54,7 @@ import org.mozkey.inputmethod.keyboard.KeyboardView
 import org.mozkey.inputmethod.keyboard.LatinVariants
 import org.mozkey.inputmethod.keyboard.LatinWordTracker
 import org.mozkey.inputmethod.keyboard.RecentEmojis
+import org.mozkey.inputmethod.keyboard.SymbolPickerView
 import org.mozkey.inputmethod.keyboard.Theme
 import org.mozkey.inputmethod.settings.KeyboardDock
 import org.mozkey.inputmethod.settings.Prefs
@@ -84,10 +85,11 @@ class MozkeyInputMethodService :
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
     private var emojiPicker: EmojiPickerView? = null
+    private var symbolPicker: SymbolPickerView? = null
     private var clipboardPanel: ClipboardHistoryView? = null
 
     /** What stands in for the keyboard area (same height), if anything. */
-    private enum class Panel { NONE, EMOJI, CLIPBOARD }
+    private enum class Panel { NONE, EMOJI, CLIPBOARD, SYMBOLS }
 
     private var panelState = Panel.NONE
 
@@ -313,6 +315,18 @@ class MozkeyInputMethodService :
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboardAreaHeightPx()),
         )
 
+        // The symbol picker stands in at the same height too.
+        val symbols = SymbolPickerView(this)
+        symbols.hapticEnabled = prefs.haptic
+        symbols.onSymbol = { commitSymbol(it) }
+        symbols.onBackspace = { onFunctionKey(FunctionKey.BACKSPACE) }
+        symbols.onBack = { closePanel() }
+        symbols.visibility = View.GONE
+        panel.addView(
+            symbols,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboardAreaHeightPx()),
+        )
+
         // The clipboard history panel stands in at the same height too.
         val clipboard = ClipboardHistoryView(this)
         clipboard.hapticEnabled = prefs.haptic
@@ -362,12 +376,14 @@ class MozkeyInputMethodService :
         keyboardView = keyboard
         candidateBar = bar
         emojiPicker = picker
+        symbolPicker = symbols
         clipboardPanel = clipboard
         dockViews = arrayOf(spaceLeft, panel, spaceRight)
         applyDock()
         // A rebuild (theme / candidate bar settings) keeps the panel open.
         when (panelState) {
             Panel.EMOJI -> picker.show(RecentEmojis.parse(prefs.recentEmojiText))
+            Panel.SYMBOLS -> symbols.show(RecentEmojis.parse(prefs.recentSymbolText))
             Panel.CLIPBOARD -> clipboard.show(clipboardEntries())
             Panel.NONE -> Unit
         }
@@ -698,6 +714,7 @@ class MozkeyInputMethodService :
                 if (composing) sendMozcKey(MozcMessages.specialKey(MozcKeyEvent.SpecialKey.VIRTUAL_RIGHT))
                 else sendArrowKey(ArrowMove.Direction.RIGHT)
             FunctionKey.MODE_EMOJI -> openEmojiPicker()
+            FunctionKey.MODE_SYMBOLS -> openSymbolPicker()
             FunctionKey.MODE_KANA -> switchMode(kanaMode())
             FunctionKey.MODE_ALPHABET -> switchMode(KeyboardMode.ALPHABET)
             FunctionKey.MODE_SYMBOL -> switchMode(KeyboardMode.SYMBOL_1)
@@ -1363,7 +1380,7 @@ class MozkeyInputMethodService :
 
     private fun refreshPanelHeights() {
         val height = keyboardAreaHeightPx()
-        for (panel in listOf<View?>(emojiPicker, clipboardPanel)) {
+        for (panel in listOf<View?>(emojiPicker, symbolPicker, clipboardPanel)) {
             val params = panel?.layoutParams ?: continue
             if (params.height != height) {
                 params.height = height
@@ -1375,6 +1392,7 @@ class MozkeyInputMethodService :
     private fun applyPanelVisibility() {
         keyboardView?.visibility = if (panelState == Panel.NONE) View.VISIBLE else View.GONE
         emojiPicker?.visibility = if (panelState == Panel.EMOJI) View.VISIBLE else View.GONE
+        symbolPicker?.visibility = if (panelState == Panel.SYMBOLS) View.VISIBLE else View.GONE
         clipboardPanel?.visibility =
             if (panelState == Panel.CLIPBOARD) View.VISIBLE else View.GONE
     }
@@ -1389,6 +1407,14 @@ class MozkeyInputMethodService :
 
     private fun closeEmojiPicker() {
         closePanel()
+    }
+
+    private fun openSymbolPicker() {
+        // The composition (if any) stays, as with the emoji picker:
+        // ← comes back to it, tapping a symbol commits it first.
+        panelState = Panel.SYMBOLS
+        symbolPicker?.show(RecentEmojis.parse(prefs.recentSymbolText))
+        applyPanelVisibility()
     }
 
     private fun closePanel() {
@@ -1469,6 +1495,15 @@ class MozkeyInputMethodService :
         val recent = RecentEmojis.updated(RecentEmojis.parse(prefs.recentEmojiText), text)
         prefs.recentEmojiText = RecentEmojis.serialize(recent)
         emojiPicker?.updateRecent(recent)
+    }
+
+    /** A symbol tapped in the picker: committed as-is, like an emoji. */
+    private fun commitSymbol(text: String) {
+        if (currentInputConnection == null) return
+        commitDirect(text, exact = true)
+        val recent = RecentEmojis.updated(RecentEmojis.parse(prefs.recentSymbolText), text)
+        prefs.recentSymbolText = RecentEmojis.serialize(recent)
+        symbolPicker?.updateRecent(recent)
     }
 
     private fun updateKeyboard() {

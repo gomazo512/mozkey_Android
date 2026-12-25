@@ -4,7 +4,7 @@ package org.mozkey.inputmethod.keyboard
 enum class FunctionKey {
     BACKSPACE, ENTER, SPACE, LEFT, RIGHT,
     MODE_KANA, MODE_ALPHABET, MODE_SYMBOL, MODE_NUMBER, MODE_CYCLE,
-    SHIFT, SYMBOL_PAGE, SWITCH_IME, COMMIT_UNDO, TOGGLE_LEFT_NUMBER, MODE_EMOJI, NONE,
+    SHIFT, SYMBOL_PAGE, SWITCH_IME, COMMIT_UNDO, TOGGLE_LEFT_NUMBER, MODE_EMOJI, MODE_SYMBOLS, NONE,
 }
 
 sealed class KeyAction {
@@ -569,7 +569,8 @@ object KeyboardLayouts {
     private fun kanaFlickSplitLeftNumber() = KeyboardLayout(
         rows = listOf(
             listOf(
-                flickText("!?#", "!", "?", "#", null, null),
+                // Gboard-style symbol selection instead of flick symbols.
+                fn("!?#", FunctionKey.MODE_SYMBOLS),
                 digitKey("1"), digitKey("2"), digitKey("3"),
                 flickText("()", "(", ")", null, ")", null),
                 spacer(3.125f),
