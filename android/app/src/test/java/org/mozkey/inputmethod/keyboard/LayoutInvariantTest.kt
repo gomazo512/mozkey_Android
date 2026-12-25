@@ -69,12 +69,14 @@ class LayoutInvariantTest {
     @Test
     fun enterArrowIsFilledReturnShapeAndOnlyForArrowLabel() {
         val points = KeyboardLayouts.ENTER_ARROW_POINTS
-        // A real polygon inside the unit box, arrowhead tip at the left,
-        // the bend's down leg reaching the bottom at the right.
+        // A real polygon inside the unit box in Gboard's shape (mock
+        // shape A): the arrowhead tip at the left, the shaft bending
+        // up at the right, spanning the full box both ways.
         assertTrue(points.size >= 3)
         assertTrue(points.all { (x, y) -> x in 0f..1f && y in 0f..1f })
         assertEquals(0f, points.minOf { it.first }, 0f)
         assertEquals(1f, points.maxOf { it.first }, 0f)
+        assertEquals(0f, points.minOf { it.second }, 0f)
         assertEquals(1f, points.maxOf { it.second }, 0f)
         // Only the arrow label becomes the filled shape; 確定 and the IME
         // action labels stay text.

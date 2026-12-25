@@ -473,16 +473,17 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     }
 
     /**
-     * Draws the enter key's return arrow as a filled polygon (same shape
-     * as the ⏎ glyph: arrowhead left, shaft bending down at the right),
-     * centered where the label sat and about the label's size. The color
-     * is the label color already chosen for this state, so it follows the
-     * theme (dark on the light accent key, light on the dark one) and the
-     * pressed state exactly like the text did.
+     * Draws the enter key's return arrow as a filled polygon in
+     * Gboard's shape (arrowhead left, slim shaft bending up at the
+     * right), centered where the label sat and about the label's size,
+     * with rounded corners. The color is the label color already
+     * chosen for this state, so it follows the theme (dark on the light
+     * accent key, light on the dark one) and the pressed state exactly
+     * like the text did.
      */
     private fun drawEnterArrow(canvas: Canvas, rect: RectF, color: Int) {
-        var height = rect.height() * 0.32f
-        var width = height * 1.35f
+        var height = rect.height() * 0.45f
+        var width = height * 1.2f
         val maxWidth = rect.width() - dp(6f)
         if (width > maxWidth) {
             val scale = maxWidth / width
@@ -499,6 +500,11 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
         }
         enterArrowPath.close()
         enterArrowPaint.color = color
+        // Same-color stroke with round joins rounds the corners, as in
+        // the mock (stroke width 2 on the 64x48 viewBox).
+        enterArrowPaint.style = Paint.Style.FILL_AND_STROKE
+        enterArrowPaint.strokeWidth = height * 0.053f
+        enterArrowPaint.strokeJoin = Paint.Join.ROUND
         canvas.drawPath(enterArrowPath, enterArrowPaint)
     }
 

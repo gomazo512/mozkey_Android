@@ -327,22 +327,28 @@ object KeyboardLayouts {
     const val LABEL_ENTER = "⏎"
 
     /**
-     * Outline of the enter key's return arrow (⏎) as a filled polygon in
-     * unit-box coordinates (x right, y down): the arrowhead points left,
-     * the shaft runs right and bends down at the right end. Drawn as a
-     * path by the view instead of the "⏎" glyph, whose outline-only
-     * rendering depends on the font; the shape is the same.
+     * Outline of the enter key's return arrow as a filled polygon in
+     * unit-box coordinates (x right, y down), in Gboard's shape: the
+     * triangular arrowhead points left, a slim shaft runs right, and at
+     * the right end it bends up into a vertical bar. Drawn as a path by
+     * the view (with rounded corners) instead of the "⏎" glyph, whose
+     * outline-only rendering depends on the font.
      */
+    // Shape A from the approved mock (viewBox 64x48 path
+    // M52 8v18H26l7-7-4.5-4.5L13 30l15.5 15.5L33 41l-7-7h32V8z),
+    // normalized to its bounding box (x 13..58, y 8..45.5).
     val ENTER_ARROW_POINTS: List<Pair<Float, Float>> = listOf(
-        0.00f to 0.38f, // arrowhead tip
-        0.34f to 0.05f, // arrowhead top
-        0.34f to 0.24f, // shaft top, left
-        1.00f to 0.24f, // shaft top, right (outer corner of the bend)
-        1.00f to 1.00f, // down leg, outer bottom
-        0.78f to 1.00f, // down leg, inner bottom
-        0.78f to 0.52f, // shaft bottom, right (inner corner of the bend)
-        0.34f to 0.52f, // shaft bottom, left
-        0.34f to 0.71f, // arrowhead bottom
+        0.867f to 0.000f, // up bar, inner top
+        0.867f to 0.480f, // shaft top, right (inner corner of the bend)
+        0.289f to 0.480f, // shaft top, left
+        0.444f to 0.293f, // arrowhead notch, top
+        0.344f to 0.173f, // arrowhead top
+        0.000f to 0.587f, // arrowhead tip
+        0.344f to 1.000f, // arrowhead bottom
+        0.444f to 0.880f, // arrowhead notch, bottom
+        0.289f to 0.693f, // shaft bottom, left
+        1.000f to 0.693f, // shaft bottom, right (outer corner of the bend)
+        1.000f to 0.000f, // up bar, outer top
     )
 
     /**
