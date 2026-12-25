@@ -412,12 +412,22 @@ class LayoutInvariantTest {
         assertEquals(listOf("あa1", "()[]", "0", ".,-/", "・", "", "↔", "小゛゜", "わ", "。", "⏎"),
             layout.rows[3].map { it.label })
         // ↩ commit undo (same lit condition as the plain split layout),
-        // the cycle key, ☺ into the emoji picker and ()[] into symbol mode.
+        // the cycle key and ☺ into the emoji picker. ()[] is a bracket
+        // flick key like Gboard's (and the number pad's), not a route
+        // into symbol mode; symbols here come from the !?# picker.
         assertEquals(1, functionKeys(layout, FunctionKey.COMMIT_UNDO))
         assertEquals(1, functionKeys(layout, FunctionKey.MODE_CYCLE))
         assertEquals(1, functionKeys(layout, FunctionKey.MODE_EMOJI))
         assertEquals(1, functionKeys(layout, FunctionKey.MODE_SYMBOLS))
-        assertEquals(1, functionKeys(layout, FunctionKey.MODE_SYMBOL))
+        assertEquals(0, functionKeys(layout, FunctionKey.MODE_SYMBOL))
+        // ()[]: tap (, flick left ), up [, right ]; no down flick.
+        val brackets = layout.rows[3][1]
+        assertEquals(KeyAction.Text("("), brackets.action)
+        assertEquals(listOf(")", "[", "]", null),
+            brackets.flicks.map { it?.label })
+        assertEquals(listOf(")", "[", "]"),
+            brackets.flicks.filterNotNull()
+                .map { (it.action as KeyAction.Text).text })
         assertEquals(1, functionKeys(layout, FunctionKey.SPACE))
         // While composing ↔ becomes 小゛゜ (so it cannot be tapped then);
         // the 小゛゜ beside it is always there.
@@ -482,14 +492,15 @@ class LayoutInvariantTest {
                         if (emojiKey != null) {
                             assertEquals(name, KeyboardLayouts.LABEL_EMOJI, emojiKey.label)
                         }
-                        // Symbol mode stays reachable where it was: the
-                        // QWERTY layouts' 記号 and the left-number ()[].
+                        // Symbol mode stays reachable from the QWERTY
+                        // layouts' 記号 key. The kana flick layouts
+                        // (left-number included, whose ()[] is a bracket
+                        // flick key) have no direct route into it; their
+                        // symbols come from the emoji / !?# pickers.
                         val symbolKeys = functionKeys(layout, FunctionKey.MODE_SYMBOL)
                         when {
                             mode == KeyboardMode.KANA_QWERTY ||
                                 mode == KeyboardMode.ALPHABET ->
-                                assertEquals(name, 1, symbolKeys)
-                            mode == KeyboardMode.KANA_FLICK && split && !switchKey && leftNumber ->
                                 assertEquals(name, 1, symbolKeys)
                             mode == KeyboardMode.KANA_FLICK ->
                                 assertEquals(name, 0, symbolKeys)

@@ -356,7 +356,7 @@ object KeyboardLayouts {
             ),
             listOf(
                 // Like Gboard, the kana layout's symbol key opens the emoji
-                // picker; symbol mode is reached from ()[] / QWERTY's 記号.
+                // picker; symbol mode is reached from QWERTY's 記号.
                 fn(LABEL_EMOJI, FunctionKey.MODE_EMOJI),
                 kana("まみむめも"),
                 kana("や(ゆ)よ"),
@@ -448,6 +448,14 @@ object KeyboardLayouts {
         ),
     )
     // ---- 数字 (テンキー・フリック記号) ------------------------------------------
+
+    /**
+     * The ()[] bracket flick key, shared by the number pad and the
+     * left-number split block, with Gboard's assignment: tap (, flick
+     * left ), up [, right ]; no down flick.
+     */
+    private fun bracketFlickKey() = flickText("()[]", "(", ")", "[", "]", null)
+
     private fun digitKey(digit: String, weight: Float = 1f): Key = when (digit) {
         "1" -> flickText("1", "1", "☆", "♪", "→", null, weight = weight)
         "2" -> flickText("2", "2", "¥", "$", "€", ":", weight = weight)
@@ -480,7 +488,7 @@ object KeyboardLayouts {
             ),
             listOf(
                 cycleKey(),
-                flickText("()[]", "(", ")", "[", "]", null),
+                bracketFlickKey(),
                 digitKey("0"),
                 flickText(".,-/", ".", ",", "-", "/", null),
                 fn(LABEL_ENTER, FunctionKey.ENTER),
@@ -604,7 +612,8 @@ object KeyboardLayouts {
             ),
             listOf(
                 cycleKey(),
-                fn("()[]", FunctionKey.MODE_SYMBOL),
+                // Gboard-style bracket flicks, like the number pad's ()[].
+                bracketFlickKey(),
                 digitKey("0"),
                 flickText(".,-/", ".", ",", "-", "/", null),
                 text("・"),
