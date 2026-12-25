@@ -19,6 +19,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.TextAttribute
@@ -30,6 +31,7 @@ import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands.Preedit
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands.Result
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands.SessionCommand
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoConfig.Config
+import org.mozkey.inputmethod.engine.ArrowMove
 import org.mozkey.inputmethod.engine.CandidateSource
 import org.mozkey.inputmethod.engine.CommitUndoState
 import org.mozkey.inputmethod.engine.Diagnostics
@@ -691,18 +693,10 @@ class MozkeyInputMethodService :
                 }
             FunctionKey.LEFT ->
                 if (composing) sendMozcKey(MozcMessages.specialKey(MozcKeyEvent.SpecialKey.VIRTUAL_LEFT))
-                else {
-                    dropCommitUndo()
-                    endLatinWordAtUnknownCursor()
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
-                }
+                else sendArrowKey(ArrowMove.Direction.LEFT)
             FunctionKey.RIGHT ->
                 if (composing) sendMozcKey(MozcMessages.specialKey(MozcKeyEvent.SpecialKey.VIRTUAL_RIGHT))
-                else {
-                    dropCommitUndo()
-                    endLatinWordAtUnknownCursor()
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
-                }
+                else sendArrowKey(ArrowMove.Direction.RIGHT)
             FunctionKey.MODE_EMOJI -> openEmojiPicker()
             FunctionKey.MODE_KANA -> switchMode(kanaMode())
             FunctionKey.MODE_ALPHABET -> switchMode(KeyboardMode.ALPHABET)
@@ -742,6 +736,36 @@ class MozkeyInputMethodService :
             }
             FunctionKey.NONE -> Unit
         }
+    }
+
+    /**
+     * ← / → straight to the editor (nothing composing). A DPAD key the editor
+     * cannot use — empty field, cursor already at that end — is not consumed
+     * and Android turns it into a focus move, so it is not sent at all
+     * (ArrowMove). A selection still collapses as usual. Each long-press
+     * repeat passes through here, so holding an arrow stops at the end
+     * instead of walking the focus away.
+     */
+    private fun sendArrowKey(direction: ArrowMove.Direction) {
+        val connection = currentInputConnection
+        if (connection != null) {
+            val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
+            val movable = ArrowMove.shouldSend(
+                direction,
+                selectionStart = extracted?.selectionStart ?: -1,
+                selectionEnd = extracted?.selectionEnd ?: -1,
+                hasTextBefore = connection.getTextBeforeCursor(1, 0)?.isNotEmpty(),
+                hasTextAfter = connection.getTextAfterCursor(1, 0)?.isNotEmpty(),
+            )
+            // Nothing changes in the editor, so the commit undo stays valid.
+            if (!movable) return
+        }
+        dropCommitUndo()
+        endLatinWordAtUnknownCursor()
+        sendDownUpKeyEvents(
+            if (direction == ArrowMove.Direction.LEFT) KeyEvent.KEYCODE_DPAD_LEFT
+            else KeyEvent.KEYCODE_DPAD_RIGHT,
+        )
     }
 
     private fun switchMode(newMode: KeyboardMode) {
@@ -910,15 +934,21 @@ class MozkeyInputMethodService :
 
     /** A special key Mozc did not handle (no composition): apply it to the editor. */
     private fun handleUnconsumed(key: MozcKeyEvent.SpecialKey) {
-        // The editor changes without Mozc: its undo stack no longer matches.
-        dropCommitUndo()
         when (key) {
-            MozcKeyEvent.SpecialKey.BACKSPACE -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-            MozcKeyEvent.SpecialKey.SPACE -> currentInputConnection?.commitText(" ", 1)
-            MozcKeyEvent.SpecialKey.VIRTUAL_ENTER, MozcKeyEvent.SpecialKey.ENTER -> sendKeyChar('\n')
-            MozcKeyEvent.SpecialKey.VIRTUAL_LEFT -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
-            MozcKeyEvent.SpecialKey.VIRTUAL_RIGHT -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
-            else -> {}
+            // The arrows keep the same guard as a direct tap (sendArrowKey
+            // drops the commit undo itself, only when the key goes out).
+            MozcKeyEvent.SpecialKey.VIRTUAL_LEFT -> sendArrowKey(ArrowMove.Direction.LEFT)
+            MozcKeyEvent.SpecialKey.VIRTUAL_RIGHT -> sendArrowKey(ArrowMove.Direction.RIGHT)
+            else -> {
+                // The editor changes without Mozc: its undo stack no longer matches.
+                dropCommitUndo()
+                when (key) {
+                    MozcKeyEvent.SpecialKey.BACKSPACE -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                    MozcKeyEvent.SpecialKey.SPACE -> currentInputConnection?.commitText(" ", 1)
+                    MozcKeyEvent.SpecialKey.VIRTUAL_ENTER, MozcKeyEvent.SpecialKey.ENTER -> sendKeyChar('\n')
+                    else -> {}
+                }
+            }
         }
     }
 
