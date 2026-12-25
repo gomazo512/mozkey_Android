@@ -219,6 +219,15 @@ object KeyboardLayouts {
         if (showSwitchKey) fn(LABEL_SWITCH_IME, FunctionKey.SWITCH_IME)
         else Key("", KeyAction.Function(FunctionKey.NONE), functional = true)
 
+    /** The kana flick layout's top-left slot (split and non-split alike):
+     *  with the 🌐 switch key hidden it is the ↩ commit undo key (like
+     *  Gboard), lit only right after a commit that can be taken back and
+     *  inert (greyed) otherwise. KeyboardView holds the lit state; the
+     *  service keeps it in step with the candidate bar's undo chip. */
+    private fun kanaTopLeftSlot(showSwitchKey: Boolean): Key =
+        if (showSwitchKey) switchKeySlot(showSwitchKey)
+        else fn(LABEL_COMMIT_UNDO, FunctionKey.COMMIT_UNDO)
+
     private fun text(label: String, weight: Float = 1f) = Key(label, KeyAction.Text(label), weight = weight)
 
     private fun textRow(characters: String): List<Key> =
@@ -299,7 +308,7 @@ object KeyboardLayouts {
     private fun kanaFlick(showSwitchKey: Boolean) = KeyboardLayout(
         rows = listOf(
             listOf(
-                switchKeySlot(showSwitchKey),
+                kanaTopLeftSlot(showSwitchKey),
                 kana("あいうえお"),
                 kana("かきくけこ"),
                 kana("さしすせそ"),
@@ -453,13 +462,7 @@ object KeyboardLayouts {
     private fun kanaFlickSplit(showSwitchKey: Boolean) = KeyboardLayout(
         rows = listOf(
             listOf(
-                // With the 🌐 switch key hidden, its slot is the commit undo
-                // key (like Gboard): lit only right after a commit that can
-                // be taken back, inert (greyed) otherwise. KeyboardView
-                // holds the lit state; the service keeps it in step with
-                // the candidate bar's undo chip.
-                if (showSwitchKey) switchKeySlot(showSwitchKey)
-                else fn(LABEL_COMMIT_UNDO, FunctionKey.COMMIT_UNDO),
+                kanaTopLeftSlot(showSwitchKey),
                 flick("あいうえお", "1_;:@"),
                 flick("かきくけこ", "2abc|"),
                 flick("さしすせそ", "3def~"),

@@ -273,29 +273,36 @@ class LayoutInvariantTest {
     }
 
     @Test
-    fun kanaSplitHiddenSwitchSlotIsCommitUndoKey() {
-        // 🌐 hidden: the split kana layout's top-left slot is the ↩ commit
-        // undo key (lit only while an undo is on offer, inert otherwise;
-        // the lit condition is CommitUndoState.shouldOfferChip, shared with
-        // the candidate bar chip and covered by CommitUndoStateTest).
-        val layout = KeyboardLayouts.forMode(KeyboardMode.KANA_FLICK, false, split = true)
-        val topLeft = layout.rows[0][0]
-        assertEquals(KeyboardLayouts.LABEL_COMMIT_UNDO, topLeft.label)
-        assertEquals(FunctionKey.COMMIT_UNDO,
-            (topLeft.action as KeyAction.Function).key)
-        assertTrue("functional", topLeft.functional)
-        assertEquals(1, functionKeys(layout, FunctionKey.COMMIT_UNDO))
-        // 🌐 shown: the slot stays the IME switch key, no undo key anywhere.
-        val shown = KeyboardLayouts.forMode(KeyboardMode.KANA_FLICK, true, split = true)
-        assertEquals(KeyboardLayouts.LABEL_SWITCH_IME, shown.rows[0][0].label)
-        assertEquals(FunctionKey.SWITCH_IME,
-            (shown.rows[0][0].action as KeyAction.Function).key)
-        assertEquals(0, functionKeys(shown, FunctionKey.COMMIT_UNDO))
-        // Non-split and every other mode keep their plain 🌐/blank slot.
+    fun kanaHiddenSwitchSlotIsCommitUndoKey() {
+        // 🌐 hidden: the kana flick layout's top-left slot is the ↩ commit
+        // undo key, split and non-split alike (lit only while an undo is
+        // on offer, inert otherwise; the lit condition is
+        // CommitUndoState.shouldOfferChip, shared with the candidate bar
+        // chip and covered by CommitUndoStateTest).
+        for (split in listOf(false, true)) {
+            val layout = KeyboardLayouts.forMode(KeyboardMode.KANA_FLICK, false, split)
+            val topLeft = layout.rows[0][0]
+            assertEquals("split=$split",
+                KeyboardLayouts.LABEL_COMMIT_UNDO, topLeft.label)
+            assertEquals("split=$split", FunctionKey.COMMIT_UNDO,
+                (topLeft.action as KeyAction.Function).key)
+            assertTrue("split=$split functional", topLeft.functional)
+            assertEquals("split=$split", 1,
+                functionKeys(layout, FunctionKey.COMMIT_UNDO))
+            // 🌐 shown: the slot stays the IME switch key, no undo key.
+            val shown = KeyboardLayouts.forMode(KeyboardMode.KANA_FLICK, true, split)
+            assertEquals("split=$split",
+                KeyboardLayouts.LABEL_SWITCH_IME, shown.rows[0][0].label)
+            assertEquals("split=$split", FunctionKey.SWITCH_IME,
+                (shown.rows[0][0].action as KeyAction.Function).key)
+            assertEquals("split=$split", 0,
+                functionKeys(shown, FunctionKey.COMMIT_UNDO))
+        }
+        // Every other mode keeps its plain 🌐/blank slot.
         for (mode in KeyboardMode.entries) {
             for (split in listOf(false, true)) {
                 for (switchKey in listOf(true, false)) {
-                    if (mode == KeyboardMode.KANA_FLICK && split && !switchKey) continue
+                    if (mode == KeyboardMode.KANA_FLICK && !switchKey) continue
                     val other = KeyboardLayouts.forMode(mode, switchKey, split)
                     assertEquals("$mode split=$split switchKey=$switchKey",
                         0, functionKeys(other, FunctionKey.COMMIT_UNDO))
