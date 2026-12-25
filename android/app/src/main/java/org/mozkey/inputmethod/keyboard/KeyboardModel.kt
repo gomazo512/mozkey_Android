@@ -360,6 +360,35 @@ object KeyboardLayouts {
     const val LABEL_SPACE = "空白"
     const val LABEL_SWITCH_IME = "🌐"
     const val LABEL_COMMIT_UNDO = "↩"
+
+    /**
+     * Geometry of the commit undo key's curved return arrow, drawn as
+     * stroked paths by the view instead of the "↩" glyph so it matches
+     * Gboard's mark regardless of the font. Coordinates are the
+     * approved mock's 56x48 viewBox (compact shape A3, thick line
+     * drawing, matched to Gboard's split right-top key): the
+     * arrowhead polyline (20,14)-(10,24)-(20,34) and the curve
+     * (12,24) right to x=30, then a quarter arc of radius 7 around
+     * (30,31) ending at (37,31) with no tail below, stroked 4 units
+     * wide with round caps and joins. The stroke-inclusive bounding
+     * box is x 8..39, y 12..36.
+     */
+    val UNDO_ARROW_HEAD_POINTS: List<Pair<Float, Float>> = listOf(
+        20f to 14f,
+        10f to 24f,
+        20f to 34f,
+    )
+    const val UNDO_ARROW_CURVE_START_X = 12f
+    const val UNDO_ARROW_CURVE_Y = 24f
+    const val UNDO_ARROW_ARC_CENTER_X = 30f
+    const val UNDO_ARROW_ARC_CENTER_Y = 31f
+    const val UNDO_ARROW_ARC_RADIUS = 7f
+    const val UNDO_ARROW_TAIL_BOTTOM_Y = 31f
+    const val UNDO_ARROW_STROKE_WIDTH = 4f
+    const val UNDO_ARROW_BOX_LEFT = 8f
+    const val UNDO_ARROW_BOX_TOP = 12f
+    const val UNDO_ARROW_BOX_WIDTH = 31f
+    const val UNDO_ARROW_BOX_HEIGHT = 24f
     const val LABEL_LEFT_NUMBER_TOGGLE = "↔"
     const val LABEL_EMOJI = "☺"
     const val LABEL_SMALL_DAKUTEN = "小゛゜"

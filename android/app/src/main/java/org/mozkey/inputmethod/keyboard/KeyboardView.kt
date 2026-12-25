@@ -141,6 +141,13 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val enterArrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val enterArrowPath = Path()
+    private val undoArrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val undoArrowPath = Path()
+    private val undoArrowArc = RectF()
 
     private val gap = dp(3f)
     private val padding = dp(4f)
@@ -401,6 +408,12 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
                 // The return arrow is a filled shape, not the outline glyph.
                 // 確定 / IME-action labels fall through to plain text below.
                 drawEnterArrow(canvas, rect, labelPaint.color)
+            } else if (undoKey) {
+                // The commit undo mark is Gboard's curved return arrow,
+                // drawn as stroked paths, not the "↩" glyph. The color
+                // already follows the state: text color while active,
+                // hint grey while inactive, onAccent while pressed.
+                drawCommitUndoArrow(canvas, rect, labelPaint.color)
             } else {
                 canvas.drawText(label, rect.centerX(), baseline, labelPaint)
             }
@@ -506,6 +519,66 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
         enterArrowPaint.strokeWidth = height * 0.053f
         enterArrowPaint.strokeJoin = Paint.Join.ROUND
         canvas.drawPath(enterArrowPath, enterArrowPaint)
+    }
+
+    /**
+     * Draws the commit undo key's curved return arrow (Gboard's mark)
+     * as two stroked paths in the approved mock's proportions: the
+     * left-pointing arrowhead and the shaft curving down at the
+     * right with no tail below, thick with round caps and joins.
+     * Centered where the label sat, small like Gboard's (about 40%
+     * of the key width). The color is the label
+     * color already chosen for this state, so the active / greyed /
+     * pressed appearance follows the theme exactly like the text did.
+     */
+    private fun drawCommitUndoArrow(canvas: Canvas, rect: RectF, color: Int) {
+        var width = rect.width() * 0.40f
+        var height = width *
+            (KeyboardLayouts.UNDO_ARROW_BOX_HEIGHT / KeyboardLayouts.UNDO_ARROW_BOX_WIDTH)
+        val maxHeight = rect.height() - dp(6f)
+        if (height > maxHeight) {
+            val scale = maxHeight / height
+            width *= scale
+            height *= scale
+        }
+        // Mock viewBox units to pixels, over the stroke-inclusive box.
+        val unit = height / KeyboardLayouts.UNDO_ARROW_BOX_HEIGHT
+        val originX = rect.centerX() - width / 2f -
+            KeyboardLayouts.UNDO_ARROW_BOX_LEFT * unit
+        val originY = rect.centerY() - height / 2f -
+            KeyboardLayouts.UNDO_ARROW_BOX_TOP * unit
+        fun px(x: Float) = originX + x * unit
+        fun py(y: Float) = originY + y * unit
+
+        undoArrowPaint.color = color
+        undoArrowPaint.strokeWidth = KeyboardLayouts.UNDO_ARROW_STROKE_WIDTH * unit
+
+        undoArrowPath.reset()
+        KeyboardLayouts.UNDO_ARROW_HEAD_POINTS.forEachIndexed { index, (x, y) ->
+            if (index == 0) undoArrowPath.moveTo(px(x), py(y))
+            else undoArrowPath.lineTo(px(x), py(y))
+        }
+        canvas.drawPath(undoArrowPath, undoArrowPaint)
+
+        val centerX = KeyboardLayouts.UNDO_ARROW_ARC_CENTER_X
+        val centerY = KeyboardLayouts.UNDO_ARROW_ARC_CENTER_Y
+        val radius = KeyboardLayouts.UNDO_ARROW_ARC_RADIUS
+        undoArrowPath.reset()
+        undoArrowPath.moveTo(
+            px(KeyboardLayouts.UNDO_ARROW_CURVE_START_X),
+            py(KeyboardLayouts.UNDO_ARROW_CURVE_Y),
+        )
+        undoArrowPath.lineTo(px(centerX), py(KeyboardLayouts.UNDO_ARROW_CURVE_Y))
+        undoArrowArc.set(
+            px(centerX - radius), py(centerY - radius),
+            px(centerX + radius), py(centerY + radius),
+        )
+        undoArrowPath.arcTo(undoArrowArc, -90f, 90f, false)
+        undoArrowPath.lineTo(
+            px(centerX + radius),
+            py(KeyboardLayouts.UNDO_ARROW_TAIL_BOTTOM_Y),
+        )
+        canvas.drawPath(undoArrowPath, undoArrowPaint)
     }
 
     /**

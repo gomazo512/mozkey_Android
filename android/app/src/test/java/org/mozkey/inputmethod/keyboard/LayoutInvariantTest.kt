@@ -87,6 +87,50 @@ class LayoutInvariantTest {
     }
 
     @Test
+    fun commitUndoArrowIsGboardCurvedReturnShape() {
+        // Compact mock shape A3 on the 56x48 viewBox: the arrowhead
+        // points left at (10,24), the shaft runs right along y=24 and
+        // curves down at the right end with no tail below, stroked
+        // thick (4 units).
+        val head = KeyboardLayouts.UNDO_ARROW_HEAD_POINTS
+        assertEquals(
+            listOf(20f to 14f, 10f to 24f, 20f to 34f), head,
+        )
+        assertEquals(12f, KeyboardLayouts.UNDO_ARROW_CURVE_START_X, 0f)
+        assertEquals(24f, KeyboardLayouts.UNDO_ARROW_CURVE_Y, 0f)
+        // The quarter arc joins the shaft (y=24) to the tail (x=37).
+        assertEquals(
+            KeyboardLayouts.UNDO_ARROW_CURVE_Y,
+            KeyboardLayouts.UNDO_ARROW_ARC_CENTER_Y -
+                KeyboardLayouts.UNDO_ARROW_ARC_RADIUS, 0f,
+        )
+        assertEquals(
+            37f,
+            KeyboardLayouts.UNDO_ARROW_ARC_CENTER_X +
+                KeyboardLayouts.UNDO_ARROW_ARC_RADIUS, 0f,
+        )
+        assertEquals(31f, KeyboardLayouts.UNDO_ARROW_TAIL_BOTTOM_Y, 0f)
+        assertEquals(4f, KeyboardLayouts.UNDO_ARROW_STROKE_WIDTH, 0f)
+        // The stroke-inclusive box holds the whole mark.
+        val half = KeyboardLayouts.UNDO_ARROW_STROKE_WIDTH / 2f
+        assertTrue(head.minOf { it.first } - half >= KeyboardLayouts.UNDO_ARROW_BOX_LEFT)
+        assertTrue(
+            KeyboardLayouts.UNDO_ARROW_ARC_CENTER_X +
+                KeyboardLayouts.UNDO_ARROW_ARC_RADIUS + half <=
+                KeyboardLayouts.UNDO_ARROW_BOX_LEFT + KeyboardLayouts.UNDO_ARROW_BOX_WIDTH,
+        )
+        assertTrue(head.minOf { it.second } - half >= KeyboardLayouts.UNDO_ARROW_BOX_TOP)
+        assertTrue(
+            KeyboardLayouts.UNDO_ARROW_TAIL_BOTTOM_Y + half <=
+                KeyboardLayouts.UNDO_ARROW_BOX_TOP + KeyboardLayouts.UNDO_ARROW_BOX_HEIGHT,
+        )
+        assertTrue(
+            head.maxOf { it.second } + half <=
+                KeyboardLayouts.UNDO_ARROW_BOX_TOP + KeyboardLayouts.UNDO_ARROW_BOX_HEIGHT,
+        )
+    }
+
+    @Test
     fun cycleKeyLabelAndHighlightedSegmentFollowMode() {
         // The label is あa1 (lowercase a, like Gboard) wherever the cycle
         // key exists, including the left-number split variant.
