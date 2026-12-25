@@ -32,6 +32,7 @@ import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands.Result
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands.SessionCommand
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoConfig.Config
 import org.mozkey.inputmethod.engine.ArrowMove
+import org.mozkey.inputmethod.engine.AsIsInput
 import org.mozkey.inputmethod.engine.BracketPairState
 import org.mozkey.inputmethod.engine.CandidateSource
 import org.mozkey.inputmethod.engine.CommitUndoState
@@ -168,6 +169,12 @@ class MozkeyInputMethodService :
     private var pendingCallback: Runnable? = null
     private var fieldIncognito = false
     private var fieldIsPassword = false
+
+    /** Raw input (TYPE_NULL): no text model to compose in (AsIsInput). */
+    private var fieldIsRawInput = false
+
+    /** Number / phone / datetime class: digits commit directly (AsIsInput). */
+    private var fieldIsNumericClass = false
 
     /**
      * False where the IME must not rewrite text it committed before (the alphabet
@@ -468,6 +475,10 @@ class MozkeyInputMethodService :
             ) || inputClass == InputType.TYPE_CLASS_NUMBER &&
             variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
         fieldIncognito = info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        fieldIsRawInput = info.inputType == InputType.TYPE_NULL
+        fieldIsNumericClass = inputClass == InputType.TYPE_CLASS_NUMBER ||
+            inputClass == InputType.TYPE_CLASS_PHONE ||
+            inputClass == InputType.TYPE_CLASS_DATETIME
         fieldAllowsTextRewrite = !fieldIsPassword && info.inputType != InputType.TYPE_NULL
         resetLatinWord()
         cursorExpectation.sync(info.initialSelStart, info.initialSelEnd)
@@ -681,8 +692,10 @@ class MozkeyInputMethodService :
             // Turn flick outputs: each code goes through Mozc in order, exactly as if typed.
             is KeyAction.MozcSequence ->
                 for (code in action.codes) sendMozcKey(MozcMessages.charKey(code), isCharacter = true)
-            // Turn flick digits: into the composition as is, half-width (design notes §16.1).
-            is KeyAction.MozcAsIs -> sendMozcKey(MozcMessages.asIsKey(action.text), isCharacter = true)
+            // Turn flick digits and the left-number block: into the
+            // composition as is, half-width (design notes §16.1), unless
+            // the field must not compose (AsIsInput).
+            is KeyAction.MozcAsIs -> sendAsIsText(action.text)
             is KeyAction.Text -> commitDirect(action.text)
             is KeyAction.BracketPair -> insertBracketPair(action)
             is KeyAction.Function -> onFunctionKey(action.key)
@@ -860,6 +873,40 @@ class MozkeyInputMethodService :
         }
         shift = ShiftState.OFF
         updateKeyboard()
+    }
+
+    /**
+     * AS_IS text (left-number block, turn flick digits): typed into the
+     * composition so consecutive taps pile up as one composition, confirmed
+     * by ⏎ or a candidate. Sent one code point at a time so multi-character
+     * keys (:-)) extend the composition character by character. Where the
+     * field must not compose — password, raw input, numeric classes — or
+     * the engine is not ready, the text commits directly instead
+     * (AsIsInput); commitDirect first finishes any composition and any
+     * pending bracket pair as ordinary text, so the order is kept. A
+     * pending bracket pair has already been resolved as other input in
+     * onKey before this runs, exactly as for direct text.
+     */
+    private fun sendAsIsText(text: String) {
+        if (!AsIsInput.shouldCompose(
+                engineReady = engine.isReady,
+                isPassword = fieldIsPassword,
+                isRawInput = fieldIsRawInput,
+                isNumericClass = fieldIsNumericClass,
+            )
+        ) {
+            commitDirect(text)
+            return
+        }
+        var index = 0
+        while (index < text.length) {
+            val codePoint = text.codePointAt(index)
+            sendMozcKey(
+                MozcMessages.asIsKey(String(Character.toChars(codePoint))),
+                isCharacter = true,
+            )
+            index += Character.charCount(codePoint)
+        }
     }
 
     /**

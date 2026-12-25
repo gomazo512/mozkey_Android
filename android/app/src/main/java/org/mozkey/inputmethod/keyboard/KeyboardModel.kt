@@ -29,8 +29,12 @@ sealed class KeyAction {
 
     /**
      * Text typed into the composition as is (Mozc input_style AS_IS), not through the
-     * romaji table: the turn flick digits (design notes §16.1). Half-width stays
-     * half-width, and the text being composed is extended rather than committed.
+     * romaji table: the turn flick digits (design notes §16.1) and the left-number
+     * split block's digits and symbols. Half-width stays half-width, and the text
+     * being composed is extended rather than committed, so consecutive taps pile up
+     * as one composition that ⏎ or a candidate confirms. In fields where composing
+     * must not happen (password, raw input, numeric classes) the service falls back
+     * to committing the text directly (AsIsInput).
      */
     data class MozcAsIs(val text: String) : KeyAction()
 
@@ -263,13 +267,23 @@ object KeyboardLayouts {
         )
     }
 
-    /** A flick key whose center and flick targets commit text directly. */
+    /**
+     * A flick key whose center and flick targets commit text directly, or
+     * with [asIs] type it into the composition instead (the left-number
+     * split block, so its input is not confirmed character by character).
+     */
     private fun flickText(
-        label: String, center: String, vararg flickLabels: String?, weight: Float = 1f,
+        label: String, center: String, vararg flickLabels: String?,
+        weight: Float = 1f, asIs: Boolean = false,
     ): Key {
-        val flicks = flickLabels.map { if (it == null) null else Flick(it, KeyAction.Text(it)) }
-        return Key(label, KeyAction.Text(center), flicks, weight = weight)
+        fun action(text: String): KeyAction =
+            if (asIs) KeyAction.MozcAsIs(text) else KeyAction.Text(text)
+        val flicks = flickLabels.map { if (it == null) null else Flick(it, action(it)) }
+        return Key(label, action(center), flicks, weight = weight)
     }
+
+    /** A plain key typing [label] into the composition (left-number block). */
+    private fun textAsIs(label: String) = Key(label, KeyAction.MozcAsIs(label))
 
     /** The 小゛゜ key of the 12-key kana layout. */
     private fun smallDakutenKey() = Key(LABEL_SMALL_DAKUTEN, KeyAction.MozcChar('*'.code))
@@ -460,39 +474,49 @@ object KeyboardLayouts {
     /**
      * The ()[] bracket flick key, shared by the number pad and the
      * left-number split block, with Gboard's assignment: tap (, flick
-     * left ), up [, right ]; no down flick.
+     * left ), up [, right ]; no down flick. On the left-number block it
+     * types into the composition ([asIs]); on the number pad it commits
+     * directly, like the rest of that pad.
      */
-    private fun bracketFlickKey() = flickText("()[]", "(", ")", "[", "]", null)
+    private fun bracketFlickKey(asIs: Boolean = false) =
+        flickText("()[]", "(", ")", "[", "]", null, asIs = asIs)
 
     /**
      * A right-edge bracket key of the left-number block: tap puts in the
      * full-width pair as composing text (confirming it lands the caret
      * between the brackets), flick left / right give the single full-width
-     * open / close bracket as ordinary direct input.
+     * open / close bracket typed into the composition, like the rest of
+     * the left-number block.
      */
     private fun bracketPairKey(open: String, close: String) = Key(
         open + close,
         KeyAction.BracketPair(open, close),
         listOf(
-            Flick(open, KeyAction.Text(open)),
+            Flick(open, KeyAction.MozcAsIs(open)),
             null,
-            Flick(close, KeyAction.Text(close)),
+            Flick(close, KeyAction.MozcAsIs(close)),
             null,
         ),
     )
 
-    private fun digitKey(digit: String, weight: Float = 1f): Key = when (digit) {
-        "1" -> flickText("1", "1", "☆", "♪", "→", null, weight = weight)
-        "2" -> flickText("2", "2", "¥", "$", "€", ":", weight = weight)
-        "3" -> flickText("3", "3", "%", "°", "#", "*", weight = weight)
-        "4" -> flickText("4", "4", "°", "*", "・", "+", weight = weight)
-        "5" -> flickText("5", "5", "+", "×", "÷", "=", weight = weight)
-        "6" -> flickText("6", "6", "<", "=", ">", "/", weight = weight)
-        "7" -> flickText("7", "7", "「", "」", ":", "(", weight = weight)
-        "8" -> flickText("8", "8", "テ", "々", "〆", ")", weight = weight)
-        "9" -> flickText("9", "9", "^", "|", "\\", "#", weight = weight)
-        else -> flickText("0", "0", "~", "…", "@", "*", weight = weight)
-    }
+    /**
+     * A digit key with Gboard's flick symbols. Direct commit on the number
+     * pad; with [asIs] (the left-number split block) the digit and its
+     * flick symbols go into the composition instead.
+     */
+    private fun digitKey(digit: String, weight: Float = 1f, asIs: Boolean = false): Key =
+        when (digit) {
+            "1" -> flickText("1", "1", "☆", "♪", "→", null, weight = weight, asIs = asIs)
+            "2" -> flickText("2", "2", "¥", "$", "€", ":", weight = weight, asIs = asIs)
+            "3" -> flickText("3", "3", "%", "°", "#", "*", weight = weight, asIs = asIs)
+            "4" -> flickText("4", "4", "°", "*", "・", "+", weight = weight, asIs = asIs)
+            "5" -> flickText("5", "5", "+", "×", "÷", "=", weight = weight, asIs = asIs)
+            "6" -> flickText("6", "6", "<", "=", ">", "/", weight = weight, asIs = asIs)
+            "7" -> flickText("7", "7", "「", "」", ":", "(", weight = weight, asIs = asIs)
+            "8" -> flickText("8", "8", "テ", "々", "〆", ")", weight = weight, asIs = asIs)
+            "9" -> flickText("9", "9", "^", "|", "\\", "#", weight = weight, asIs = asIs)
+            else -> flickText("0", "0", "~", "…", "@", "*", weight = weight, asIs = asIs)
+        }
 
     private fun number(showSwitchKey: Boolean) = KeyboardLayout(
         rows = listOf(
@@ -598,13 +622,21 @@ object KeyboardLayouts {
      * central blank does not move when toggling. While composing the ↔
      * becomes 小゛゜, so the toggle can only be tapped with no composition;
      * after commit it returns as ↔ with the left block still numbers.
+     *
+     * The left block's character keys type into the Mozc composition
+     * (MozcAsIs) instead of committing character by character, so digits
+     * and symbols pile up as one composition with the right block's kana
+     * and ⏎ or a candidate confirms them together. The number pad
+     * (あa1's 1) keeps committing directly. The mode keys (あa1, ↔), the
+     * pickers (!?#, ☺) and the bracket-pair keys keep their own behaviour.
      */
     private fun kanaFlickSplitLeftNumber() = KeyboardLayout(
         rows = listOf(
             listOf(
                 // Gboard-style symbol selection instead of flick symbols.
                 fn("!?#", FunctionKey.MODE_SYMBOLS),
-                digitKey("1"), digitKey("2"), digitKey("3"),
+                digitKey("1", asIs = true), digitKey("2", asIs = true),
+                digitKey("3", asIs = true),
                 bracketPairKey("（", "）"),
                 spacer(3.125f),
                 fn(LABEL_COMMIT_UNDO, FunctionKey.COMMIT_UNDO),
@@ -614,8 +646,9 @@ object KeyboardLayouts {
                 fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
             ),
             listOf(
-                text(":-)"),
-                digitKey("4"), digitKey("5"), digitKey("6"),
+                textAsIs(":-)"),
+                digitKey("4", asIs = true), digitKey("5", asIs = true),
+                digitKey("6", asIs = true),
                 bracketPairKey("「", "」"),
                 spacer(3.125f),
                 fn("←", FunctionKey.LEFT, repeatable = true),
@@ -626,10 +659,11 @@ object KeyboardLayouts {
             ),
             listOf(
                 fn(LABEL_EMOJI, FunctionKey.MODE_EMOJI),
-                digitKey("7"), digitKey("8"), digitKey("9"),
+                digitKey("7", asIs = true), digitKey("8", asIs = true),
+                digitKey("9", asIs = true),
                 bracketPairKey("【", "】"),
                 spacer(3.125f),
-                text("&"),
+                textAsIs("&"),
                 kana("まみむめも"),
                 kana("や(ゆ)よ"),
                 kana("らりるれろ"),
@@ -638,10 +672,10 @@ object KeyboardLayouts {
             listOf(
                 cycleKey(),
                 // Gboard-style bracket flicks, like the number pad's ()[].
-                bracketFlickKey(),
-                digitKey("0"),
-                flickText(".,-/", ".", ",", "-", "/", null),
-                text("・"),
+                bracketFlickKey(asIs = true),
+                digitKey("0", asIs = true),
+                flickText(".,-/", ".", ",", "-", "/", null, asIs = true),
+                textAsIs("・"),
                 spacer(3.125f),
                 fn(LABEL_LEFT_NUMBER_TOGGLE, FunctionKey.TOGGLE_LEFT_NUMBER).let {
                     Key(it.label, it.action, weight = it.weight, functional = it.functional,

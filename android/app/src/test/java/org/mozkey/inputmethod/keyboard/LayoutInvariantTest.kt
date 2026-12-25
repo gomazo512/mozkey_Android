@@ -420,14 +420,15 @@ class LayoutInvariantTest {
         assertEquals(1, functionKeys(layout, FunctionKey.MODE_EMOJI))
         assertEquals(1, functionKeys(layout, FunctionKey.MODE_SYMBOLS))
         assertEquals(0, functionKeys(layout, FunctionKey.MODE_SYMBOL))
-        // ()[]: tap (, flick left ), up [, right ]; no down flick.
+        // ()[]: tap (, flick left ), up [, right ]; no down flick. On this
+        // block it types into the composition, not direct commit.
         val brackets = layout.rows[3][1]
-        assertEquals(KeyAction.Text("("), brackets.action)
+        assertEquals(KeyAction.MozcAsIs("("), brackets.action)
         assertEquals(listOf(")", "[", "]", null),
             brackets.flicks.map { it?.label })
         assertEquals(listOf(")", "[", "]"),
             brackets.flicks.filterNotNull()
-                .map { (it.action as KeyAction.Text).text })
+                .map { (it.action as KeyAction.MozcAsIs).text })
         assertEquals(1, functionKeys(layout, FunctionKey.SPACE))
         // While composing ↔ becomes 小゛゜ (so it cannot be tapped then);
         // the 小゛゜ beside it is always there.
@@ -454,10 +455,19 @@ class LayoutInvariantTest {
                 row.drop(spacerIndex + 1).sumOf { it.weight.toDouble() } / total, 0.001)
         }
         // No symbol lost: every digit flick symbol of the number pad and
-        // both sides of each bracket pair are reachable here.
+        // both sides of each bracket pair are reachable here. The left
+        // block types into the composition (MozcAsIs), so its texts come
+        // from those actions; ! and ? live in the !?# symbol picker now.
         fun texts(l: KeyboardLayout): Set<String> = l.rows.flatten().flatMap { key ->
-            listOfNotNull((key.action as? KeyAction.Text)?.text) +
-                key.flicks.filterNotNull().mapNotNull { (it.action as? KeyAction.Text)?.text }
+            listOfNotNull(
+                (key.action as? KeyAction.Text)?.text,
+                (key.action as? KeyAction.MozcAsIs)?.text,
+            ) + key.flicks.filterNotNull().flatMap {
+                listOfNotNull(
+                    (it.action as? KeyAction.Text)?.text,
+                    (it.action as? KeyAction.MozcAsIs)?.text,
+                )
+            }
         }.toSet()
         val numberPad = KeyboardLayouts.forMode(KeyboardMode.NUMBER, split = false)
         val digitFlicks = numberPad.rows.flatten()
@@ -467,7 +477,7 @@ class LayoutInvariantTest {
         assertTrue("lost digit flicks ${digitFlicks - texts(layout)}",
             texts(layout).containsAll(digitFlicks))
         assertTrue(texts(layout).containsAll(listOf(
-            "!", "?", "#", "(", ")", "[", "]", "（", "）", "「", "」", "【", "】",
+            "#", "(", ")", "[", "]", "（", "）", "「", "」", "【", "】",
             "&", "・", ":-)", ".", ",", "-", "/")))
         // The right-edge bracket keys tap in the full-width pair as
         // composing text (⏎ confirms it with the caret between); flick
@@ -482,7 +492,46 @@ class LayoutInvariantTest {
             assertEquals(KeyAction.BracketPair(open, close), key.action)
             assertEquals(listOf(open, null, close, null), key.flicks.map { it?.label })
             assertEquals(listOf(open, close),
-                key.flicks.filterNotNull().map { (it.action as KeyAction.Text).text })
+                key.flicks.filterNotNull().map { (it.action as KeyAction.MozcAsIs).text })
+        }
+        // The left block's character keys type into the composition
+        // (MozcAsIs) instead of committing character by character: no
+        // direct-commit Text action anywhere left of the spacer, and the
+        // & key on the right block's edge composes too. The mode keys,
+        // pickers and bracket-pair keys keep their own actions.
+        for (row in layout.rows) {
+            val spacerIndex = row.indexOfFirst { it.invisible }
+            for (key in row.take(spacerIndex)) {
+                val actions = listOf(key.action) +
+                    key.flicks.filterNotNull().map { it.action }
+                assertTrue("${key.label} commits directly",
+                    actions.none { it is KeyAction.Text })
+            }
+        }
+        assertEquals(KeyAction.MozcAsIs("&"), layout.rows[2][6].action)
+        assertEquals(KeyAction.MozcAsIs(":-)"), layout.rows[1][0].action)
+        assertEquals(KeyAction.MozcAsIs("・"), layout.rows[3][4].action)
+        for (digit in "1234567890") {
+            val key = layout.rows.flatten().first { it.label == digit.toString() }
+            assertEquals(KeyAction.MozcAsIs(digit.toString()), key.action)
+            assertTrue(key.flicks.filterNotNull()
+                .all { it.action is KeyAction.MozcAsIs })
+        }
+        // The number pad (あa1's 1) is unchanged: its digits, flick
+        // symbols and ()[] still commit directly.
+        for (split in listOf(false, true)) {
+            val pad = KeyboardLayouts.forMode(KeyboardMode.NUMBER, split = split)
+            for (digit in "1234567890") {
+                val key = pad.rows.flatten().first { it.label == digit.toString() }
+                assertEquals("split=$split $digit",
+                    KeyAction.Text(digit.toString()), key.action)
+                assertTrue(key.flicks.filterNotNull()
+                    .all { it.action is KeyAction.Text })
+            }
+            val padBrackets = pad.rows.flatten().firstOrNull { it.label == "()[]" }
+            if (padBrackets != null) {
+                assertEquals(KeyAction.Text("("), padBrackets.action)
+            }
         }
         // Bracket-pair keys exist only in this layout.
         for (mode in KeyboardMode.entries) {
