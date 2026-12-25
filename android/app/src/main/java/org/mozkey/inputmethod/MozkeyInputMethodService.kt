@@ -32,6 +32,7 @@ import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands.Result
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands.SessionCommand
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoConfig.Config
 import org.mozkey.inputmethod.engine.ArrowMove
+import org.mozkey.inputmethod.engine.BracketPairState
 import org.mozkey.inputmethod.engine.CandidateSource
 import org.mozkey.inputmethod.engine.CommitUndoState
 import org.mozkey.inputmethod.engine.Diagnostics
@@ -129,6 +130,16 @@ class MozkeyInputMethodService :
 
     /** True while the editor shows a Mozc preedit. Updated when an output is rendered. */
     private var hasComposition = false
+
+    /**
+     * A full-width bracket pair shown as composing text (the left-number
+     * layout's right-edge keys), waiting for ⏎ to confirm it with the caret
+     * between the brackets. Any other input commits it as ordinary text
+     * first (BracketPairState). Never set together with a Mozc composition:
+     * putting the pair in abandons that, and other input resolves the pair
+     * before Mozc sees it.
+     */
+    private var pendingBracket: BracketPairState.Pending? = null
 
     /** Commands sent to the engine whose output has not been rendered yet. */
     private var inFlight = 0
@@ -262,6 +273,9 @@ class MozkeyInputMethodService :
             this, candidateRows, prefs.candidateFontSizeSp.toFloat(), candidateRowHeightDp,
         )
         bar.onCandidateSelected = { candidate ->
+            // A candidate tap is other input for a pending bracket pair
+            // (none are shown then, but the bar can lag a rebuild).
+            resolveBracketPair(BracketPairState.Event.OTHER_INPUT)
             val variant = variantById[candidate.id]
             val entry = historyById[candidate.id]
             when {
@@ -535,6 +549,17 @@ class MozkeyInputMethodService :
         ) {
             abandonComposition(finishInEditor = true)
         }
+        // The same for a pending bracket pair: the cursor was tapped out of
+        // it, so the pair is ordinary text now and ⏎ must not pull the caret
+        // back between the brackets. The composing span is left to the
+        // editor (finishing it here could move the caret the user just put
+        // down); the next edit replaces it.
+        if (pendingBracket != null && candidatesStart >= 0 &&
+            (newSelStart != newSelEnd || newSelStart < candidatesStart || newSelStart > candidatesEnd)
+        ) {
+            pendingBracket = null
+            updateDynamicLabels()
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -643,6 +668,13 @@ class MozkeyInputMethodService :
     // ------------------------------------------------------------------- input
 
     override fun onKey(action: KeyAction) {
+        // Any key but a function key is other input for a pending bracket
+        // pair: it commits as ordinary text, caret after it, and this key
+        // follows after the pair. Function keys classify themselves in
+        // onFunctionKey (⏎ confirms the pair instead).
+        if (action !is KeyAction.Function && action !is KeyAction.BracketPair) {
+            resolveBracketPair(BracketPairState.Event.OTHER_INPUT)
+        }
         when (action) {
             is KeyAction.MozcChar ->
                 sendMozcKey(MozcMessages.charKey(action.code), isCharacter = true)
@@ -652,6 +684,7 @@ class MozkeyInputMethodService :
             // Turn flick digits: into the composition as is, half-width (design notes §16.1).
             is KeyAction.MozcAsIs -> sendMozcKey(MozcMessages.asIsKey(action.text), isCharacter = true)
             is KeyAction.Text -> commitDirect(action.text)
+            is KeyAction.BracketPair -> insertBracketPair(action)
             is KeyAction.Function -> onFunctionKey(action.key)
         }
     }
@@ -660,12 +693,17 @@ class MozkeyInputMethodService :
         if (action !is KeyAction.Function) return false
         return when (action.key) {
             FunctionKey.SWITCH_IME -> {
+                resolveBracketPair(BracketPairState.Event.ABANDON)
                 getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
                 true
             }
             // ⏎ held while composing: every segment left at once (EnterLongPress).
             // Not composing: not taken, so ⏎ fires on release as a tap would.
-            FunctionKey.ENTER -> when (EnterLongPress.action(hasComposition || inFlight > 0, engine.isReady)) {
+            FunctionKey.ENTER -> if (pendingBracket != null) {
+                // Held ⏎ confirms the pair like a tap: caret between.
+                resolveBracketPair(BracketPairState.Event.CONFIRM)
+                true
+            } else when (EnterLongPress.action(hasComposition || inFlight > 0, engine.isReady)) {
                 EnterLongPress.Action.COMMIT_ALL -> {
                     Diagnostics.commitAllSent.incrementAndGet()
                     sendSessionCommand(MozcMessages.command(SessionCommand.CommandType.SUBMIT))
@@ -678,6 +716,27 @@ class MozkeyInputMethodService :
     }
 
     private fun onFunctionKey(key: FunctionKey) {
+        // A pending bracket pair (BracketPairState): ⏎ confirms it with the
+        // caret between the brackets and does nothing else. Opening a picker
+        // keeps it (← comes back to it; tapping an emoji / symbol / paste
+        // commits it as ordinary text first, in commitDirect). Every other
+        // function key is other input or a mode / IME change: the pair is
+        // committed as ordinary text, caret after it, then the key acts as
+        // usual — ⌫ then deletes the closing bracket, ← steps between them.
+        if (pendingBracket != null) {
+            when (key) {
+                FunctionKey.ENTER -> {
+                    resolveBracketPair(BracketPairState.Event.CONFIRM)
+                    return
+                }
+                FunctionKey.MODE_EMOJI, FunctionKey.MODE_SYMBOLS,
+                FunctionKey.SHIFT, FunctionKey.COMMIT_UNDO,
+                FunctionKey.TOGGLE_LEFT_NUMBER, FunctionKey.NONE -> Unit
+                FunctionKey.SWITCH_IME ->
+                    resolveBracketPair(BracketPairState.Event.ABANDON)
+                else -> resolveBracketPair(BracketPairState.Event.OTHER_INPUT)
+            }
+        }
         val composing = hasComposition || inFlight > 0
         when (key) {
             FunctionKey.BACKSPACE ->
@@ -810,6 +869,9 @@ class MozkeyInputMethodService :
      */
     private fun commitDirect(text: String, exact: Boolean = false) {
         val connection = currentInputConnection ?: return
+        // Direct text is other input for a pending bracket pair: the pair
+        // commits as ordinary text and this text follows after it.
+        resolveBracketPair(BracketPairState.Event.OTHER_INPUT)
         if (hasComposition || inFlight > 0) abandonComposition(finishInEditor = true)
         dropCommitUndo()
         val shifted = !exact && shift != ShiftState.OFF && mode == KeyboardMode.ALPHABET
@@ -832,6 +894,79 @@ class MozkeyInputMethodService :
             shift = ShiftState.OFF
             updateKeyboard()
         }
+    }
+
+    // ------------------------------------------------------- bracket pairs
+
+    /**
+     * Puts a full-width bracket pair in as composing text (the left-number
+     * layout's right-edge keys). ⏎ then confirms it with the caret between
+     * the brackets; any other input commits it as ordinary text first
+     * (BracketPairState). A pair already pending, or a Mozc composition, is
+     * finished as ordinary text before the new pair goes in.
+     */
+    private fun insertBracketPair(action: KeyAction.BracketPair) {
+        val connection = currentInputConnection ?: return
+        resolveBracketPair(BracketPairState.Event.OTHER_INPUT)
+        if (hasComposition || inFlight > 0) abandonComposition(finishInEditor = true)
+        dropCommitUndo()
+        resetLatinWord()
+        // Where the pair starts, for the caret-between move on confirm; a
+        // selection is replaced by the pair, so its start is the pair's.
+        val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
+        val start = if (extracted != null && extracted.selectionStart >= 0 &&
+            extracted.selectionEnd >= 0
+        ) {
+            // ExtractedText offsets are into its (possibly partial) text.
+            extracted.startOffset +
+                minOf(extracted.selectionStart, extracted.selectionEnd)
+        } else {
+            -1
+        }
+        val pending = BracketPairState.Pending(action.open, action.close, start)
+        val styled = SpannableString(pending.pair)
+        styled.setSpan(UnderlineSpan(), 0, styled.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        connection.beginBatchEdit()
+        // Caret after the pair while it is composing; confirming moves it
+        // between the brackets, other input leaves it after the pair.
+        connection.setComposingText(styled, 1)
+        connection.endBatchEdit()
+        pendingBracket = pending
+        if (start >= 0) cursorExpectation.sync(pending.caretAfter, pending.caretAfter)
+        updateDynamicLabels()
+    }
+
+    /**
+     * Finishes a pending bracket pair for [event] (BracketPairState):
+     * CONFIRM puts the caret between the brackets, anything else leaves the
+     * pair as ordinary text with the caret after it. No-op when no pair is
+     * pending, so callers on other-input paths can call it unconditionally.
+     */
+    private fun resolveBracketPair(event: BracketPairState.Event) {
+        val pending = pendingBracket ?: return
+        val (_, effect) = BracketPairState.resolve(pending, event)
+        pendingBracket = null
+        val connection = currentInputConnection
+        if (connection != null) {
+            connection.beginBatchEdit()
+            connection.finishComposingText()
+            if (effect == BracketPairState.Effect.CONFIRM_BETWEEN) {
+                if (pending.caretBetween >= 0) {
+                    connection.setSelection(pending.caretBetween, pending.caretBetween)
+                    cursorExpectation.sync(pending.caretBetween, pending.caretBetween)
+                } else {
+                    // Start unknown: the caret sits after the pair, so one
+                    // step left lands between the brackets. The closing
+                    // bracket is before the caret, so the editor consumes it.
+                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
+                    endLatinWordAtUnknownCursor()
+                }
+            } else if (pending.caretAfter >= 0) {
+                cursorExpectation.sync(pending.caretAfter, pending.caretAfter)
+            }
+            connection.endBatchEdit()
+        }
+        updateDynamicLabels()
     }
 
     // ------------------------------------------------- alphabet word variants
@@ -1320,8 +1455,13 @@ class MozkeyInputMethodService :
      */
     private fun abandonComposition(finishInEditor: Boolean) {
         cancelPendingCallback()
+        // A pending bracket pair is left as ordinary text (caret after it
+        // when finished here); on a field change the editor is another one
+        // already, so the state is only dropped.
+        val hadBracket = pendingBracket != null
+        pendingBracket = null
         val hadWork = hasComposition || inFlight > 0
-        if (finishInEditor && hadWork) {
+        if (finishInEditor && (hadWork || hadBracket)) {
             currentInputConnection?.finishComposingText()
         }
         epoch++
@@ -1521,9 +1661,12 @@ class MozkeyInputMethodService :
 
     private fun updateDynamicLabels() {
         val keyboard = keyboardView ?: return
-        keyboard.setEnterLabel(if (hasComposition) "確定" else enterLabel)
+        // A pending bracket pair is composing text too: ⏎ reads 確定 and
+        // the split kana ↔ slot shows 小゛゜ (other input for the pair).
+        val composingShown = hasComposition || pendingBracket != null
+        keyboard.setEnterLabel(if (composingShown) "確定" else enterLabel)
         // Split kana: the right 🌐 is 小゛゜ while composing, 🌐 again after commit.
-        keyboard.setComposing(hasComposition)
+        keyboard.setComposing(composingShown)
         keyboard.setSpaceLabel(if (hasComposition && isKanaMode) "変換" else null)
         // The ↩ key follows the same offer as the undo chip; this runs on
         // every output, abandon and layout change.

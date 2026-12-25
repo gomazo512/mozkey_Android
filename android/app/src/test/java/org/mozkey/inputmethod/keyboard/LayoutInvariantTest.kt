@@ -403,11 +403,11 @@ class LayoutInvariantTest {
         val layout = KeyboardLayouts.forMode(
             KeyboardMode.KANA_FLICK, showSwitchKey = false, split = true, leftNumber = true)
         // Gboard's layout: number pad on the left, kana on the right.
-        assertEquals(listOf("!?#", "1", "2", "3", "()", "", "↩", "あ", "か", "さ", "⌫"),
+        assertEquals(listOf("!?#", "1", "2", "3", "（）", "", "↩", "あ", "か", "さ", "⌫"),
             layout.rows[0].map { it.label })
         assertEquals(listOf(":-)", "4", "5", "6", "「」", "", "←", "た", "な", "は", "→"),
             layout.rows[1].map { it.label })
-        assertEquals(listOf("☺", "7", "8", "9", "[]", "", "&", "ま", "や", "ら", "空白"),
+        assertEquals(listOf("☺", "7", "8", "9", "【】", "", "&", "ま", "や", "ら", "空白"),
             layout.rows[2].map { it.label })
         assertEquals(listOf("あa1", "()[]", "0", ".,-/", "・", "", "↔", "小゛゜", "わ", "。", "⏎"),
             layout.rows[3].map { it.label })
@@ -467,8 +467,39 @@ class LayoutInvariantTest {
         assertTrue("lost digit flicks ${digitFlicks - texts(layout)}",
             texts(layout).containsAll(digitFlicks))
         assertTrue(texts(layout).containsAll(listOf(
-            "!", "?", "#", "(", ")", "[", "]", "「", "」", "&", "・", ":-)",
-            ".", ",", "-", "/")))
+            "!", "?", "#", "(", ")", "[", "]", "（", "）", "「", "」", "【", "】",
+            "&", "・", ":-)", ".", ",", "-", "/")))
+        // The right-edge bracket keys tap in the full-width pair as
+        // composing text (⏎ confirms it with the caret between); flick
+        // left / right give the single full-width open / close bracket.
+        val pairs = listOf(
+            Triple(layout.rows[0][4], "（", "）"),
+            Triple(layout.rows[1][4], "「", "」"),
+            Triple(layout.rows[2][4], "【", "】"),
+        )
+        for ((key, open, close) in pairs) {
+            assertEquals(open + close, key.label)
+            assertEquals(KeyAction.BracketPair(open, close), key.action)
+            assertEquals(listOf(open, null, close, null), key.flicks.map { it?.label })
+            assertEquals(listOf(open, close),
+                key.flicks.filterNotNull().map { (it.action as KeyAction.Text).text })
+        }
+        // Bracket-pair keys exist only in this layout.
+        for (mode in KeyboardMode.entries) {
+            for (split in listOf(false, true)) {
+                for (switchKey in listOf(true, false)) {
+                    for (leftNumber in listOf(false, true)) {
+                        val name = "$mode split=$split switchKey=$switchKey leftNumber=$leftNumber"
+                        val l = KeyboardLayouts.forMode(mode, switchKey, split, leftNumber)
+                        val expected = if (mode == KeyboardMode.KANA_FLICK && split &&
+                            !switchKey && leftNumber) 3 else 0
+                        assertEquals(name, expected, l.rows.flatten().count {
+                            it.action is KeyAction.BracketPair
+                        })
+                    }
+                }
+            }
+        }
     }
 
     @Test

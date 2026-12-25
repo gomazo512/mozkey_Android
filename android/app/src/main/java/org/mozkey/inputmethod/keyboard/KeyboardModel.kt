@@ -33,6 +33,14 @@ sealed class KeyAction {
      * half-width, and the text being composed is extended rather than committed.
      */
     data class MozcAsIs(val text: String) : KeyAction()
+
+    /**
+     * A full-width bracket pair （（）/「」/【】) put in as composing text:
+     * confirmed as it is, the caret lands between the brackets; any other
+     * input first commits the pair as ordinary text (BracketPairState).
+     * The left-number layout's right-edge keys only.
+     */
+    data class BracketPair(val open: String, val close: String) : KeyAction()
 }
 
 /** One flick target of a key. */
@@ -456,6 +464,23 @@ object KeyboardLayouts {
      */
     private fun bracketFlickKey() = flickText("()[]", "(", ")", "[", "]", null)
 
+    /**
+     * A right-edge bracket key of the left-number block: tap puts in the
+     * full-width pair as composing text (confirming it lands the caret
+     * between the brackets), flick left / right give the single full-width
+     * open / close bracket as ordinary direct input.
+     */
+    private fun bracketPairKey(open: String, close: String) = Key(
+        open + close,
+        KeyAction.BracketPair(open, close),
+        listOf(
+            Flick(open, KeyAction.Text(open)),
+            null,
+            Flick(close, KeyAction.Text(close)),
+            null,
+        ),
+    )
+
     private fun digitKey(digit: String, weight: Float = 1f): Key = when (digit) {
         "1" -> flickText("1", "1", "☆", "♪", "→", null, weight = weight)
         "2" -> flickText("2", "2", "¥", "$", "€", ":", weight = weight)
@@ -580,7 +605,7 @@ object KeyboardLayouts {
                 // Gboard-style symbol selection instead of flick symbols.
                 fn("!?#", FunctionKey.MODE_SYMBOLS),
                 digitKey("1"), digitKey("2"), digitKey("3"),
-                flickText("()", "(", ")", null, ")", null),
+                bracketPairKey("（", "）"),
                 spacer(3.125f),
                 fn(LABEL_COMMIT_UNDO, FunctionKey.COMMIT_UNDO),
                 kana("あいうえお"),
@@ -591,7 +616,7 @@ object KeyboardLayouts {
             listOf(
                 text(":-)"),
                 digitKey("4"), digitKey("5"), digitKey("6"),
-                flickText("「」", "「", "」", null, "」", null),
+                bracketPairKey("「", "」"),
                 spacer(3.125f),
                 fn("←", FunctionKey.LEFT, repeatable = true),
                 kana("たちつてと"),
@@ -602,7 +627,7 @@ object KeyboardLayouts {
             listOf(
                 fn(LABEL_EMOJI, FunctionKey.MODE_EMOJI),
                 digitKey("7"), digitKey("8"), digitKey("9"),
-                flickText("[]", "[", "]", null, "]", null),
+                bracketPairKey("【", "】"),
                 spacer(3.125f),
                 text("&"),
                 kana("まみむめも"),
