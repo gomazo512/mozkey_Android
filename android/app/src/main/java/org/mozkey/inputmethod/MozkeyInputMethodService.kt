@@ -38,6 +38,7 @@ import org.mozkey.inputmethod.engine.CandidateSource
 import org.mozkey.inputmethod.engine.CommitUndoState
 import org.mozkey.inputmethod.engine.Diagnostics
 import org.mozkey.inputmethod.engine.EnterLongPress
+import org.mozkey.inputmethod.engine.LeftNumberState
 import org.mozkey.inputmethod.engine.MozcEngine
 import org.mozkey.inputmethod.engine.MozcMessages
 import org.mozkey.inputmethod.engine.PhraseHistory
@@ -494,7 +495,9 @@ class MozkeyInputMethodService :
             else -> kanaMode()
         }
         shift = ShiftState.OFF
-        kanaLeftNumber = false
+        // The left-number variant is the keyboard the user switched to;
+        // it survives field switches and the あa1 cycle (LeftNumberState).
+        kanaLeftNumber = LeftNumberState.next(kanaLeftNumber, LeftNumberState.Event.FIELD_SWITCH)
         panelState = Panel.NONE
         candidateBar?.setClipboardEnabled(!fieldIsPassword)
         // A copy made while this service was not running is picked up
@@ -626,7 +629,8 @@ class MozkeyInputMethodService :
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         when (key) {
             Prefs.KEY_KANA_LAYOUT -> {
-                kanaLeftNumber = false
+                kanaLeftNumber = LeftNumberState.next(
+                    kanaLeftNumber, LeftNumberState.Event.KANA_LAYOUT_CHANGED)
                 abandonComposition(finishInEditor = true)
                 if (engine.isReady) engine.setRequest(MozcMessages.mobileRequest(prefs.kanaLayout))
                 if (isKanaMode) mode = kanaMode()
@@ -656,7 +660,8 @@ class MozkeyInputMethodService :
             Prefs.KEY_SHOW_IME_SWITCH_KEY -> {
                 // The ↔ toggle lives in the hidden 🌐 slot; showing 🌐
                 // again drops the left-number variant with it.
-                if (prefs.showImeSwitchKey) kanaLeftNumber = false
+                if (prefs.showImeSwitchKey) kanaLeftNumber = LeftNumberState.next(
+                    kanaLeftNumber, LeftNumberState.Event.IME_SWITCH_KEY_SHOWN)
                 updateKeyboard()
             }
             Prefs.KEY_SPLIT_KEYBOARD -> {
@@ -820,7 +825,7 @@ class MozkeyInputMethodService :
             // no composition; the guard keeps that true if a tap slips
             // through mid-composition.
             FunctionKey.TOGGLE_LEFT_NUMBER -> if (!composing) {
-                kanaLeftNumber = !kanaLeftNumber
+                kanaLeftNumber = LeftNumberState.next(kanaLeftNumber, LeftNumberState.Event.TOGGLE)
                 updateKeyboard()
             }
             FunctionKey.NONE -> Unit
@@ -861,9 +866,10 @@ class MozkeyInputMethodService :
         panelState = Panel.NONE
         applyPanelVisibility()
         if (mode == newMode) return
-        // Leaving kana flick drops the left-number variant; coming back
-        // starts from the plain both-kana split.
-        if (newMode != KeyboardMode.KANA_FLICK) kanaLeftNumber = false
+        // The left-number variant survives mode switches: cycling あa1
+        // through alphabet and number back to kana returns to it, and
+        // only ↔ (or the settings in LeftNumberState) drops it.
+        kanaLeftNumber = LeftNumberState.next(kanaLeftNumber, LeftNumberState.Event.MODE_SWITCH)
         resetLatinWord()
         val leavingKana = isKanaMode
         mode = newMode
