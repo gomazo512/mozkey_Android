@@ -291,6 +291,13 @@ object KeyboardLayouts {
         KeyboardMode.SYMBOL_1, KeyboardMode.SYMBOL_2 -> -1
     }
 
+    /**
+     * Text size scale of one あa1 segment. Always 1: switching modes must
+     * not change any segment's font size; the highlight is color and
+     * boldness only.
+     */
+    fun cycleSegmentTextScale(segmentIndex: Int, currentSegment: Int): Float = 1f
+
     /** A 12-key kana key, with its key codes looked up in [FlickCodes.KANA_KEYS]. */
     private fun kana(labels: String): Key = flick(labels, FlickCodes.KANA_KEYS.getValue(labels))
 

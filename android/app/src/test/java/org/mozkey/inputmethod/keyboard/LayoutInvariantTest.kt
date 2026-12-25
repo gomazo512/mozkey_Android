@@ -93,6 +93,14 @@ class LayoutInvariantTest {
         assertEquals(2, KeyboardLayouts.cycleSegmentFor(KeyboardMode.NUMBER))
         assertEquals(-1, KeyboardLayouts.cycleSegmentFor(KeyboardMode.SYMBOL_1))
         assertEquals(-1, KeyboardLayouts.cycleSegmentFor(KeyboardMode.SYMBOL_2))
+        // Font size is fixed: every segment keeps the same size in every
+        // mode; the highlight is color and boldness only.
+        for (segment in KeyboardLayouts.CYCLE_SEGMENTS.indices) {
+            for (current in -1..2) {
+                assertEquals("segment=$segment current=$current", 1f,
+                    KeyboardLayouts.cycleSegmentTextScale(segment, current), 0f)
+            }
+        }
         // The symbol modes keep their あいう key (split) untouched.
         for (mode in listOf(KeyboardMode.SYMBOL_1, KeyboardMode.SYMBOL_2)) {
             val split = KeyboardLayouts.forMode(mode, split = true)

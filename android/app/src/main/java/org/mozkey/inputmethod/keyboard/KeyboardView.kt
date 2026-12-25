@@ -466,41 +466,37 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     }
 
     /**
-     * Draws あa1 like Gboard's cycle key: the current mode's segment larger,
-     * bold and in the plain text color, the other two smaller and dimmed.
-     * All three share one baseline. Sizes derive from the key height and
-     * shrink together on narrow keys, so the label never overflows.
+     * Draws あa1 like Gboard's cycle key: all three segments at one fixed
+     * font size, the current mode's segment bold and in the plain text
+     * color, the other two dimmed. Switching modes changes only color and
+     * boldness, never the size. All three share one baseline. The size
+     * derives from the key height and shrinks proportionally on narrow
+     * keys, so the label never overflows; the shrink is computed from
+     * all-bold widths so it too is the same in every mode.
      */
     private fun drawCycleLabel(canvas: Canvas, rect: RectF) {
         val segments = KeyboardLayouts.CYCLE_SEGMENTS
         val base = rect.height() * 0.30f
-        var currentSize = base * 1.35f
-        var otherSize = base * 0.85f
-        fun widths(): List<Float> = segments.mapIndexed { index, segment ->
-            labelPaint.textSize = if (index == cycleSegment) currentSize else otherSize
-            labelPaint.typeface =
-                if (index == cycleSegment) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            labelPaint.measureText(segment)
-        }
-        var widths = widths()
+        var size = base
+        labelPaint.textSize = size
+        labelPaint.typeface = Typeface.DEFAULT_BOLD
+        var widths = segments.map { labelPaint.measureText(it) }
         val maxWidth = rect.width() - dp(6f)
         val total = widths.sum()
         if (total > maxWidth) {
             val scale = maxWidth / total
-            currentSize *= scale
-            otherSize *= scale
-            widths = widths()
+            size *= scale
+            widths = widths.map { it * scale }
         }
-        // Baseline from the largest segment, so the three sit on one line
-        // centered in the key.
-        labelPaint.textSize = if (cycleSegment in segments.indices) currentSize else otherSize
+        labelPaint.textSize = size
         val baseline = rect.centerY() - (labelPaint.descent() + labelPaint.ascent()) / 2f
         var x = rect.centerX() - widths.sum() / 2f
         val savedAlign = labelPaint.textAlign
         labelPaint.textAlign = Paint.Align.LEFT
         segments.forEachIndexed { index, segment ->
             val current = index == cycleSegment
-            labelPaint.textSize = if (current) currentSize else otherSize
+            labelPaint.textSize =
+                size * KeyboardLayouts.cycleSegmentTextScale(index, cycleSegment)
             labelPaint.color = if (current) theme.text else theme.hintText
             labelPaint.typeface = if (current) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             canvas.drawText(segment, x, baseline, labelPaint)
