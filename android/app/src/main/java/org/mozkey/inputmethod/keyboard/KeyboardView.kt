@@ -3,6 +3,7 @@ package org.mozkey.inputmethod.keyboard
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.RectF
 import android.os.Handler
@@ -138,6 +139,8 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val enterArrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val enterArrowPath = Path()
 
     private val gap = dp(3f)
     private val padding = dp(4f)
@@ -394,6 +397,10 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
             if ((effective.action as? KeyAction.Function)?.key == FunctionKey.MODE_CYCLE) {
                 // Pressed or not, the cycle key keeps its highlighted segment.
                 drawCycleLabel(canvas, rect)
+            } else if (isEnter && KeyboardLayouts.isEnterArrowLabel(label)) {
+                // The return arrow is a filled shape, not the outline glyph.
+                // 確定 / IME-action labels fall through to plain text below.
+                drawEnterArrow(canvas, rect, labelPaint.color)
             } else {
                 canvas.drawText(label, rect.centerX(), baseline, labelPaint)
             }
@@ -463,6 +470,36 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
             val baseline = previewRect.centerY() - (labelPaint.descent() + labelPaint.ascent()) / 2f
             canvas.drawText(flick.label, previewRect.centerX(), baseline, labelPaint)
         }
+    }
+
+    /**
+     * Draws the enter key's return arrow as a filled polygon (same shape
+     * as the ⏎ glyph: arrowhead left, shaft bending down at the right),
+     * centered where the label sat and about the label's size. The color
+     * is the label color already chosen for this state, so it follows the
+     * theme (dark on the light accent key, light on the dark one) and the
+     * pressed state exactly like the text did.
+     */
+    private fun drawEnterArrow(canvas: Canvas, rect: RectF, color: Int) {
+        var height = rect.height() * 0.32f
+        var width = height * 1.35f
+        val maxWidth = rect.width() - dp(6f)
+        if (width > maxWidth) {
+            val scale = maxWidth / width
+            width *= scale
+            height *= scale
+        }
+        val left = rect.centerX() - width / 2f
+        val top = rect.centerY() - height / 2f
+        enterArrowPath.reset()
+        KeyboardLayouts.ENTER_ARROW_POINTS.forEachIndexed { index, (x, y) ->
+            val px = left + x * width
+            val py = top + y * height
+            if (index == 0) enterArrowPath.moveTo(px, py) else enterArrowPath.lineTo(px, py)
+        }
+        enterArrowPath.close()
+        enterArrowPaint.color = color
+        canvas.drawPath(enterArrowPath, enterArrowPaint)
     }
 
     /**

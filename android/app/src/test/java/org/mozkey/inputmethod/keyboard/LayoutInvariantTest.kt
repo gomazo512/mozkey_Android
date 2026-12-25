@@ -2,6 +2,7 @@ package org.mozkey.inputmethod.keyboard
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -63,6 +64,24 @@ class LayoutInvariantTest {
                 assertEquals("$mode split=$split", expected, functionKeys(layout, FunctionKey.MODE_CYCLE))
             }
         }
+    }
+
+    @Test
+    fun enterArrowIsFilledReturnShapeAndOnlyForArrowLabel() {
+        val points = KeyboardLayouts.ENTER_ARROW_POINTS
+        // A real polygon inside the unit box, arrowhead tip at the left,
+        // the bend's down leg reaching the bottom at the right.
+        assertTrue(points.size >= 3)
+        assertTrue(points.all { (x, y) -> x in 0f..1f && y in 0f..1f })
+        assertEquals(0f, points.minOf { it.first }, 0f)
+        assertEquals(1f, points.maxOf { it.first }, 0f)
+        assertEquals(1f, points.maxOf { it.second }, 0f)
+        // Only the arrow label becomes the filled shape; 確定 and the IME
+        // action labels stay text.
+        assertTrue(KeyboardLayouts.isEnterArrowLabel(KeyboardLayouts.LABEL_ENTER))
+        assertFalse(KeyboardLayouts.isEnterArrowLabel("確定"))
+        assertFalse(KeyboardLayouts.isEnterArrowLabel("検索"))
+        assertFalse(KeyboardLayouts.isEnterArrowLabel(""))
     }
 
     @Test

@@ -303,6 +303,32 @@ object KeyboardLayouts {
 
     const val LABEL_BACKSPACE = "⌫"
     const val LABEL_ENTER = "⏎"
+
+    /**
+     * Outline of the enter key's return arrow (⏎) as a filled polygon in
+     * unit-box coordinates (x right, y down): the arrowhead points left,
+     * the shaft runs right and bends down at the right end. Drawn as a
+     * path by the view instead of the "⏎" glyph, whose outline-only
+     * rendering depends on the font; the shape is the same.
+     */
+    val ENTER_ARROW_POINTS: List<Pair<Float, Float>> = listOf(
+        0.00f to 0.38f, // arrowhead tip
+        0.34f to 0.05f, // arrowhead top
+        0.34f to 0.24f, // shaft top, left
+        1.00f to 0.24f, // shaft top, right (outer corner of the bend)
+        1.00f to 1.00f, // down leg, outer bottom
+        0.78f to 1.00f, // down leg, inner bottom
+        0.78f to 0.52f, // shaft bottom, right (inner corner of the bend)
+        0.34f to 0.52f, // shaft bottom, left
+        0.34f to 0.71f, // arrowhead bottom
+    )
+
+    /**
+     * True when the enter key shows the return arrow. While composing it
+     * reads 確定 and with an IME action it reads 検索/送信 etc.; those stay
+     * text, only the arrow label is drawn as the filled shape.
+     */
+    fun isEnterArrowLabel(label: String): Boolean = label == LABEL_ENTER
     const val LABEL_SPACE = "空白"
     const val LABEL_SWITCH_IME = "🌐"
     const val LABEL_COMMIT_UNDO = "↩"
