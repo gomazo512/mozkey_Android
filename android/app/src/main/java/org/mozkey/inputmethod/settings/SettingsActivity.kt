@@ -137,6 +137,11 @@ class SettingsActivity : Activity() {
                     getString(R.string.settings_key_borders), getString(R.string.settings_key_borders_note),
                     prefs.keyBorders,
                 ) { prefs.keyBorders = it },
+                ui.toggleRow(
+                    getString(R.string.settings_size_adjust),
+                    getString(R.string.settings_size_adjust_note),
+                    prefs.sizeAdjustMode,
+                ) { prefs.sizeAdjustMode = it },
                 heightBlock(),
                 *dockBlocks(),
                 *candidateBlocks(),
@@ -267,16 +272,25 @@ class SettingsActivity : Activity() {
         return grid
     }
 
+    /** Cover or main screen, for the per-screen size memory (SizeAdjust). */
+    private fun screenClass(): ScreenClass =
+        SizeAdjust.screenClass(resources.configuration.screenWidthDp)
+
+    private fun screenName(): String = getString(
+        if (screenClass() == ScreenClass.MAIN) R.string.settings_screen_main
+        else R.string.settings_screen_cover,
+    )
+
     /** Slider for the keyboard height, in steps of 5 % of the default. */
     private fun heightBlock(): View {
         val label = ui.label("")
         fun show(percent: Int) {
-            label.text = getString(R.string.settings_keyboard_height, percent)
+            label.text = getString(R.string.settings_keyboard_height, percent) + "（" + screenName() + "）"
         }
         val steps = (Prefs.MAX_KEYBOARD_HEIGHT_PERCENT - Prefs.MIN_KEYBOARD_HEIGHT_PERCENT) / HEIGHT_STEP
         val slider = SeekBar(this).apply {
             max = steps
-            progress = (prefs.keyboardHeightPercent - Prefs.MIN_KEYBOARD_HEIGHT_PERCENT) / HEIGHT_STEP
+            progress = (prefs.keyboardHeightPercent(screenClass()) - Prefs.MIN_KEYBOARD_HEIGHT_PERCENT) / HEIGHT_STEP
             minimumHeight = ui.dp(48f)
             ui.tint(this)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -284,7 +298,7 @@ class SettingsActivity : Activity() {
                     val percent = Prefs.MIN_KEYBOARD_HEIGHT_PERCENT + progress * HEIGHT_STEP
                     show(percent)
                     // Applied while dragging, so an open keyboard resizes live.
-                    if (fromUser) prefs.keyboardHeightPercent = percent
+                    if (fromUser) prefs.setKeyboardHeightPercent(screenClass(), percent)
                 }
 
                 override fun onStartTrackingTouch(seekBar: SeekBar) {}
@@ -292,9 +306,9 @@ class SettingsActivity : Activity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar) {}
             })
         }
-        show(prefs.keyboardHeightPercent)
+        show(prefs.keyboardHeightPercent(screenClass()))
         val reset = ui.secondaryButton(getString(R.string.settings_keyboard_height_reset)) {
-            prefs.keyboardHeightPercent = Prefs.DEFAULT_KEYBOARD_HEIGHT_PERCENT
+            prefs.setKeyboardHeightPercent(screenClass(), Prefs.DEFAULT_KEYBOARD_HEIGHT_PERCENT)
             slider.progress =
                 (Prefs.DEFAULT_KEYBOARD_HEIGHT_PERCENT - Prefs.MIN_KEYBOARD_HEIGHT_PERCENT) / HEIGHT_STEP
         }
@@ -448,12 +462,12 @@ class SettingsActivity : Activity() {
     private fun dockWidthBlock(): SliderBlock {
         val label = ui.label("")
         fun show(percent: Int) {
-            label.text = getString(R.string.settings_dock_width, percent)
+            label.text = getString(R.string.settings_dock_width, percent) + "（" + screenName() + "）"
         }
         val steps = (Prefs.MAX_DOCK_WIDTH_PERCENT - Prefs.MIN_DOCK_WIDTH_PERCENT) / DOCK_WIDTH_STEP
         val slider = SeekBar(this).apply {
             max = steps
-            progress = (prefs.keyboardDockWidthPercent - Prefs.MIN_DOCK_WIDTH_PERCENT) / DOCK_WIDTH_STEP
+            progress = (prefs.keyboardDockWidthPercent(screenClass()) - Prefs.MIN_DOCK_WIDTH_PERCENT) / DOCK_WIDTH_STEP
             minimumHeight = ui.dp(48f)
             ui.tint(this)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -461,7 +475,7 @@ class SettingsActivity : Activity() {
                     val percent = Prefs.MIN_DOCK_WIDTH_PERCENT + progress * DOCK_WIDTH_STEP
                     show(percent)
                     // Applied while dragging, so an open keyboard resizes live.
-                    if (fromUser) prefs.keyboardDockWidthPercent = percent
+                    if (fromUser) prefs.setKeyboardDockWidthPercent(screenClass(), percent)
                 }
 
                 override fun onStartTrackingTouch(seekBar: SeekBar) {}
@@ -469,9 +483,9 @@ class SettingsActivity : Activity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar) {}
             })
         }
-        show(prefs.keyboardDockWidthPercent)
+        show(prefs.keyboardDockWidthPercent(screenClass()))
         val reset = ui.secondaryButton(getString(R.string.settings_dock_width_reset)) {
-            prefs.keyboardDockWidthPercent = Prefs.DEFAULT_DOCK_WIDTH_PERCENT
+            prefs.setKeyboardDockWidthPercent(screenClass(), Prefs.DEFAULT_DOCK_WIDTH_PERCENT)
             slider.progress = (Prefs.DEFAULT_DOCK_WIDTH_PERCENT - Prefs.MIN_DOCK_WIDTH_PERCENT) / DOCK_WIDTH_STEP
         }
         val resetRow = LinearLayout(this).apply {

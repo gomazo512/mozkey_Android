@@ -32,7 +32,7 @@
     <string name="settings_show_ime_switch_key">IME切り替えキーを表示</string>
     <string name="settings_show_ime_switch_key_note">🌐キーで他のキーボードへ切り替えます</string>
     <string name="settings_split_keyboard">分割キーボード(タブレットモード)</string>
-    <string name="settings_split_keyboard_note">画面幅が広いとき、左右に分かれた両手持ち配置にします</string>
+    <string name="settings_split_keyboard_note">画面幅が広いとき、左右に分かれた両手持ち配置にします。サイズ調整バーの「分割」ボタンでも切り替えられます</string>
     <string name="settings_haptic">キー入力時に振動する</string>
 
     <string name="settings_dictionary">辞書</string>
@@ -71,6 +71,10 @@
     <string name="theme_purple">パープル</string>
     <string name="theme_sand">サンド</string>
     <string name="theme_navy">ネイビー</string>
+    <string name="settings_size_adjust">サイズ調整バー</string>
+    <string name="settings_size_adjust_note">キーボードの上に調整バーを出し、ドラッグで高さと幅（左右寄せの幅、分割時は中央の空白の幅）を変えられます。あa1キーの長押しメニューからもオンオフでき、タブレット分割のオンオフも同じメニューと調整バーの「分割」ボタンでできます。調整が終わったらバーの「完了」を押してください。高さと幅はカバー画面とメイン画面で別々に記憶します。下の高さと幅のスライダーは、いま開いている画面の値を変えます</string>
+    <string name="settings_screen_cover">カバー画面</string>
+    <string name="settings_screen_main">メイン画面</string>
     <string name="settings_keyboard_height">キーボードの高さ: %1$d%%</string>
     <string name="settings_keyboard_height_reset">標準に戻す</string>
     <string name="settings_dock">キーボードの位置</string>

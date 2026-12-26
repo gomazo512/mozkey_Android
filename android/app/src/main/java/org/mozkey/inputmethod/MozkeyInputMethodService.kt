@@ -23,7 +23,11 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.TextAttribute
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.TextView
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands.Context as MozcContext
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands.KeyEvent as MozcKeyEvent
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands.Output
@@ -57,10 +61,13 @@ import org.mozkey.inputmethod.keyboard.KeyboardView
 import org.mozkey.inputmethod.keyboard.LatinVariants
 import org.mozkey.inputmethod.keyboard.LatinWordTracker
 import org.mozkey.inputmethod.keyboard.RecentEmojis
+import org.mozkey.inputmethod.keyboard.SizeAdjustBarView
 import org.mozkey.inputmethod.keyboard.SymbolPickerView
 import org.mozkey.inputmethod.keyboard.Theme
 import org.mozkey.inputmethod.settings.KeyboardDock
 import org.mozkey.inputmethod.settings.Prefs
+import org.mozkey.inputmethod.settings.ScreenClass
+import org.mozkey.inputmethod.settings.SizeAdjust
 import org.mozkey.inputmethod.zenz.ZenzManager
 import java.io.File
 
@@ -76,6 +83,7 @@ import java.io.File
 class MozkeyInputMethodService :
     InputMethodService(),
     KeyboardView.Listener,
+    SizeAdjustBarView.Listener,
     SharedPreferences.OnSharedPreferenceChangeListener {
 
     private enum class ShiftState { OFF, ONCE, LOCKED }
@@ -87,6 +95,8 @@ class MozkeyInputMethodService :
 
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
+    private var sizeAdjustBar: SizeAdjustBarView? = null
+    private var candidateBarHeightPx = 0
     private var emojiPicker: EmojiPickerView? = null
     private var symbolPicker: SymbolPickerView? = null
     private var clipboardPanel: ClipboardHistoryView? = null
@@ -129,6 +139,18 @@ class MozkeyInputMethodService :
     private var kanaLeftNumber = false
 
     private var enterLabel = KeyboardLayouts.LABEL_ENTER
+
+    // Size-adjust drag preview: values applied live while a handle is
+    // dragged, saved to Prefs (for the current screen class) when the
+    // finger lifts. Null outside a drag.
+    private var previewHeightPercent: Int? = null
+    private var previewDock: KeyboardDock? = null
+    private var previewDockWidthPercent: Int? = null
+    private var previewSpacerWeight: Float? = null
+    private var dragStartHeightPercent = 0
+    private var dragStartDock = KeyboardDock.CENTER
+    private var dragStartDockWidthPercent = 0
+    private var dragStartSpacerWeight = SizeAdjust.DEFAULT_SPACER_WEIGHT
 
     /** True while the editor shows a Mozc preedit. Updated when an output is rendered. */
     private var hasComposition = false
@@ -300,13 +322,30 @@ class MozkeyInputMethodService :
             CandidatePacking.barHeightDp(candidateRows, candidateRowHeightDp),
             resources.displayMetrics,
         ).toInt()
+        // Size-adjust bar above the candidate bar, shown only in
+        // size-adjust mode (settings toggle / あa1 long-press).
+        val adjustBar = SizeAdjustBarView(this)
+        adjustBar.listener = this
+        adjustBar.visibility = View.GONE
+        panel.addView(
+            adjustBar,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP,
+                    SizeAdjustBarView.BAR_HEIGHT_DP,
+                    resources.displayMetrics,
+                ).toInt(),
+            ),
+        )
+        candidateBarHeightPx = barHeight
         panel.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, barHeight))
 
         val keyboard = KeyboardView(this)
         keyboard.listener = this
         keyboard.hapticEnabled = prefs.haptic
         keyboard.longPressMs = prefs.longPressMsec.toLong()
-        keyboard.heightScale = prefs.keyboardHeightPercent / 100f
+        keyboard.heightScale = effectiveHeightPercent() / 100f
         keyboard.flickPreviewEnabled = prefs.flickPreview
         keyboard.flickThresholdDp = prefs.flickThresholdDp.toFloat()
         keyboard.turnFlickEnabled = prefs.kanaFlickStyle == Prefs.KanaFlickStyle.TURN
@@ -397,6 +436,7 @@ class MozkeyInputMethodService :
 
         keyboardView = keyboard
         candidateBar = bar
+        sizeAdjustBar = adjustBar
         emojiPicker = picker
         symbolPicker = symbols
         clipboardPanel = clipboard
@@ -410,6 +450,7 @@ class MozkeyInputMethodService :
             Panel.NONE -> Unit
         }
         applyPanelVisibility()
+        refreshSizeAdjustBar()
         updateKeyboard()
         // A rebuild keeps the candidates that were showing.
         applyCandidateBar()
@@ -442,6 +483,125 @@ class MozkeyInputMethodService :
     private fun splitActive(): Boolean =
         prefs.splitKeyboard && resources.configuration.screenWidthDp > 600
 
+    // ------------------------------------------------------------ size adjust
+
+    /** Cover screen (600 dp or less) or main screen, for per-screen size memory. */
+    private fun screenClass(): ScreenClass =
+        SizeAdjust.screenClass(resources.configuration.screenWidthDp)
+
+    private fun effectiveHeightPercent(): Int =
+        previewHeightPercent ?: prefs.keyboardHeightPercent(screenClass())
+
+    private fun effectiveDock(): KeyboardDock = previewDock ?: prefs.keyboardDock
+
+    private fun effectiveDockWidthPercent(): Int =
+        previewDockWidthPercent ?: prefs.keyboardDockWidthPercent(screenClass())
+
+    private fun effectiveSpacerWeight(): Float =
+        previewSpacerWeight ?: prefs.splitSpacerWeight(screenClass())
+
+    private fun applyHeight() {
+        keyboardView?.heightScale = effectiveHeightPercent() / 100f
+        refreshPanelHeights()
+    }
+
+    /**
+     * Shows/hides the size-adjust bar and refreshes its labels. The
+     * bar stands down while a picker panel is open (the panel takes
+     * the keyboard's place at the same height).
+     */
+    private fun refreshSizeAdjustBar() {
+        val bar = sizeAdjustBar ?: return
+        val visible = prefs.sizeAdjustMode && panelState == Panel.NONE
+        bar.visibility = if (visible) View.VISIBLE else View.GONE
+        // The flick guide may extend over the candidate bar and the
+        // adjust bar above it.
+        if (candidateBar != null) {
+            val adjustPx = if (visible) {
+                TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP,
+                    SizeAdjustBarView.BAR_HEIGHT_DP,
+                    resources.displayMetrics,
+                )
+            } else {
+                0f
+            }
+            keyboardView?.overflowTop = candidateBarHeightPx.toFloat() + adjustPx
+        }
+        if (!visible) return
+        bar.splitOn = prefs.splitKeyboard
+        val widthText = when {
+            splitActive() -> "中央 %.2f".format(effectiveSpacerWeight())
+            effectiveDock() == KeyboardDock.CENTER -> "全幅"
+            else -> "幅 ${effectiveDockWidthPercent()}%"
+        }
+        bar.valueText = "高さ ${effectiveHeightPercent()}%・$widthText"
+        bar.widthLabel = if (splitActive()) "◀ 中央幅 ▶" else "◀ 幅 ▶"
+    }
+
+    override fun onDragStart(handle: SizeAdjust.Handle) {
+        dragStartHeightPercent = effectiveHeightPercent()
+        dragStartDock = effectiveDock()
+        dragStartDockWidthPercent = effectiveDockWidthPercent()
+        dragStartSpacerWeight = effectiveSpacerWeight()
+    }
+
+    override fun onDrag(handle: SizeAdjust.Handle, dxPx: Float, dyPx: Float) {
+        val density = resources.displayMetrics.density
+        when (handle) {
+            SizeAdjust.Handle.CENTER -> {
+                previewHeightPercent =
+                    SizeAdjust.heightFromDrag(dragStartHeightPercent, dyPx / density)
+                applyHeight()
+            }
+            SizeAdjust.Handle.LEFT, SizeAdjust.Handle.RIGHT -> {
+                val panelWidth = (dockViews?.get(1)?.width ?: 0).coerceAtLeast(1)
+                if (splitActive()) {
+                    val spacer = SizeAdjust.spacerFromDrag(
+                        dragStartSpacerWeight, handle, dxPx / panelWidth,
+                    )
+                    if (spacer != previewSpacerWeight) {
+                        previewSpacerWeight = spacer
+                        updateKeyboard()
+                    }
+                } else {
+                    val screenWidth = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+                    val result = SizeAdjust.dockFromWidthDrag(
+                        dragStartDock, dragStartDockWidthPercent,
+                        dxPx / screenWidth * 100f,
+                    )
+                    previewDock = result.dock
+                    previewDockWidthPercent = result.widthPercent
+                    applyDock()
+                }
+            }
+        }
+        refreshSizeAdjustBar()
+    }
+
+    override fun onDragEnd(handle: SizeAdjust.Handle) {
+        // Save for the screen the drag happened on; the preference
+        // listener reapplies the same values, so nothing jumps.
+        val screen = screenClass()
+        previewHeightPercent?.let { prefs.setKeyboardHeightPercent(screen, it) }
+        previewDock?.let { if (it != prefs.keyboardDock) prefs.keyboardDock = it }
+        previewDockWidthPercent?.let { prefs.setKeyboardDockWidthPercent(screen, it) }
+        previewSpacerWeight?.let { prefs.setSplitSpacerWeight(screen, it) }
+        previewHeightPercent = null
+        previewDock = null
+        previewDockWidthPercent = null
+        previewSpacerWeight = null
+        refreshSizeAdjustBar()
+    }
+
+    override fun onToggleSplit() {
+        prefs.splitKeyboard = !prefs.splitKeyboard
+    }
+
+    override fun onClose() {
+        prefs.sizeAdjustMode = false
+    }
+
     /**
      * Applies the side dock setting to the current input view: only the layout
      * weights change, so the views are kept (no rebuild) and a change from the
@@ -452,8 +612,8 @@ class MozkeyInputMethodService :
      */
     private fun applyDock() {
         val views = dockViews ?: return
-        val dock = if (splitActive()) KeyboardDock.CENTER else prefs.keyboardDock
-        val weights = dock.weights(prefs.keyboardDockWidthPercent)
+        val dock = if (splitActive()) KeyboardDock.CENTER else effectiveDock()
+        val weights = dock.weights(effectiveDockWidthPercent())
         views.forEachIndexed { index, view ->
             val params = view.layoutParams as LinearLayout.LayoutParams
             if (params.weight != weights[index]) {
@@ -517,6 +677,9 @@ class MozkeyInputMethodService :
 
         applyConfig()
         maybeLoadZenz()
+        applyHeight()
+        applyDock()
+        refreshSizeAdjustBar()
         updateKeyboard()
     }
 
@@ -667,12 +830,21 @@ class MozkeyInputMethodService :
             Prefs.KEY_SPLIT_KEYBOARD -> {
                 updateKeyboard()
                 applyDock()
+                refreshSizeAdjustBar()
             }
-            Prefs.KEY_KEYBOARD_HEIGHT -> {
-                keyboardView?.heightScale = prefs.keyboardHeightPercent / 100f
-                refreshPanelHeights()
+            Prefs.KEY_SIZE_ADJUST_MODE -> refreshSizeAdjustBar()
+            in Prefs.KEYBOARD_SIZE_KEYS -> {
+                // Height / dock width / spacer, legacy or per-screen:
+                // reapply whatever the current screen resolves to.
+                applyHeight()
+                applyDock()
+                updateKeyboard()
+                refreshSizeAdjustBar()
             }
-            Prefs.KEY_KEYBOARD_DOCK, Prefs.KEY_KEYBOARD_DOCK_WIDTH -> applyDock()
+            Prefs.KEY_KEYBOARD_DOCK -> {
+                applyDock()
+                refreshSizeAdjustBar()
+            }
             Prefs.KEY_ZENZ, Prefs.KEY_LIVE_CONVERSION -> {
                 if (prefs.zenz && prefs.liveConversion) maybeLoadZenz() else releaseZenz()
                 applyConfig()
@@ -729,8 +901,65 @@ class MozkeyInputMethodService :
                 }
                 EnterLongPress.Action.NONE -> false
             }
+            // あa1 held: the size menu (size-adjust mode and the split
+            // toggle), so both can be switched from the keyboard; the
+            // settings screen has the same toggles.
+            FunctionKey.MODE_CYCLE -> {
+                showSizeMenu()
+                true
+            }
             else -> false
         }
+    }
+
+    /**
+     * The あa1 long-press menu: 「↕ サイズ調整」 and
+     * 「▦ タブレット分割 ON/OFF」 (approved mock). Shown above the
+     * keyboard; tapping an item toggles it and closes the menu.
+     */
+    private fun showSizeMenu() {
+        val keyboard = keyboardView ?: return
+        val theme = Theme.from(this)
+        val density = resources.displayMetrics.density
+        fun dp(value: Float): Int = (value * density).toInt()
+        lateinit var popup: PopupWindow
+        fun item(label: String, action: () -> Unit): TextView = TextView(this).apply {
+            text = label
+            textSize = 16f
+            setTextColor(theme.text)
+            setPadding(dp(20f), dp(14f), dp(28f), dp(14f))
+            isClickable = true
+            setOnClickListener {
+                popup.dismiss()
+                action()
+            }
+        }
+        val menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12f).toFloat()
+                setColor(theme.key)
+                setStroke(dp(1f), theme.divider)
+            }
+            addView(item(
+                if (prefs.sizeAdjustMode) "↕ サイズ調整：ON" else "↕ サイズ調整",
+            ) { prefs.sizeAdjustMode = !prefs.sizeAdjustMode })
+            addView(item(
+                if (prefs.splitKeyboard) "▦ タブレット分割：ON" else "▦ タブレット分割：OFF",
+            ) { prefs.splitKeyboard = !prefs.splitKeyboard })
+        }
+        popup = PopupWindow(
+            menu,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true,
+        )
+        popup.elevation = dp(8f).toFloat()
+        // Above the keyboard's bottom-left, where the あa1 key sits in
+        // most layouts.
+        popup.showAtLocation(
+            keyboard, Gravity.BOTTOM or Gravity.START, dp(8f), keyboard.height + dp(8f),
+        )
     }
 
     private fun onFunctionKey(key: FunctionKey) {
@@ -1548,9 +1777,12 @@ class MozkeyInputMethodService :
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Fold open/close and rotation change the width the split layout keys off.
+        // Fold open/close and rotation change the width the split layout
+        // keys off, and the screen class whose size is remembered.
+        applyHeight()
         updateKeyboard()
         applyDock()
+        refreshSizeAdjustBar()
     }
 
     // ------------------------------------------------------------ emoji picker
@@ -1565,7 +1797,7 @@ class MozkeyInputMethodService :
         val screenHeightDp = resources.configuration.screenHeightDp
         val shrink = if (screenHeightDp in 1 until 480) 0.78f else 1f
         val heightDp = KeyboardLayout.TOTAL_HEIGHT_DP * shrink *
-            (prefs.keyboardHeightPercent / 100f) + 8f
+            (effectiveHeightPercent() / 100f) + 8f
         return TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, heightDp, resources.displayMetrics,
         ).toInt()
@@ -1584,6 +1816,7 @@ class MozkeyInputMethodService :
 
     private fun applyPanelVisibility() {
         keyboardView?.visibility = if (panelState == Panel.NONE) View.VISIBLE else View.GONE
+        refreshSizeAdjustBar()
         emojiPicker?.visibility = if (panelState == Panel.EMOJI) View.VISIBLE else View.GONE
         symbolPicker?.visibility = if (panelState == Panel.SYMBOLS) View.VISIBLE else View.GONE
         clipboardPanel?.visibility =
@@ -1706,7 +1939,9 @@ class MozkeyInputMethodService :
         applyPanelVisibility()
         val split = splitActive()
         keyboard.setLayout(
-            KeyboardLayouts.forMode(mode, prefs.showImeSwitchKey, split, kanaLeftNumber))
+            KeyboardLayouts.forMode(
+                mode, prefs.showImeSwitchKey, split, kanaLeftNumber, effectiveSpacerWeight(),
+            ))
         keyboard.setShifted(shift != ShiftState.OFF)
         keyboard.setCycleSegment(KeyboardLayouts.cycleSegmentFor(mode))
         updateDynamicLabels()
