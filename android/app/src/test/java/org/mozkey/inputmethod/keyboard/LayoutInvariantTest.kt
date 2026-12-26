@@ -672,4 +672,56 @@ class LayoutInvariantTest {
             }
         }
     }
+
+    @Test
+    fun splitSpacerWeightIsAdjustable() {
+        // The size-adjust bar's central-blank width: every split
+        // layout's spacer takes the given weight, the left-number
+        // variant keeps its 1.25x ratio, and bottom rows whose central
+        // space stands in for the spacer take the same delta on that
+        // key so the inner boundary stays aligned between rows.
+        for (spacerWeight in listOf(0.5f, 2.5f, 4.0f, 5.0f)) {
+            for (mode in KeyboardMode.entries) {
+                val layout = KeyboardLayouts.forMode(
+                    mode, showSwitchKey = false, split = true,
+                    leftNumber = true, spacerWeight = spacerWeight,
+                )
+                val expectedSpacer =
+                    if (mode == KeyboardMode.KANA_FLICK) spacerWeight * 1.25f else spacerWeight
+                for (row in layout.rows) {
+                    for (key in row.filter { it.invisible }) {
+                        assertEquals("$mode spacer=$spacerWeight", expectedSpacer, key.weight, 0.001f)
+                    }
+                }
+                // Central space keys (bottom row) grow/shrink with the spacer.
+                val bottomSpace = layout.rows.last()
+                    .firstOrNull { (it.action as? KeyAction.Function)?.key == FunctionKey.SPACE }
+                val defaultSpace = KeyboardLayouts.forMode(
+                    mode, showSwitchKey = false, split = true, leftNumber = true,
+                ).rows.last()
+                    .firstOrNull { (it.action as? KeyAction.Function)?.key == FunctionKey.SPACE }
+                if (bottomSpace != null && defaultSpace != null &&
+                    mode != KeyboardMode.KANA_FLICK
+                ) {
+                    assertEquals(
+                        "$mode bottom space spacer=$spacerWeight",
+                        defaultSpace.weight + (spacerWeight - 2.5f), bottomSpace.weight, 0.001f,
+                    )
+                }
+            }
+        }
+        // Out-of-range weights clamp instead of breaking the layout.
+        val clamped = KeyboardLayouts.forMode(
+            KeyboardMode.ALPHABET, split = true, spacerWeight = 99f,
+        )
+        assertEquals(
+            KeyboardLayouts.MAX_SPACER_WEIGHT,
+            clamped.rows.first().single { it.invisible }.weight, 0.001f,
+        )
+        // Non-split layouts ignore the spacer weight entirely.
+        val plain = KeyboardLayouts.forMode(
+            KeyboardMode.ALPHABET, split = false, spacerWeight = 5.0f,
+        )
+        assertEquals(0, plain.rows.flatten().count { it.invisible })
+    }
 }

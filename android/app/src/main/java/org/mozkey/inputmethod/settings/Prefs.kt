@@ -61,14 +61,32 @@ class Prefs(context: Context) {
         get() = raw.getBoolean(KEY_HAPTIC, true)
         set(value) = raw.edit().putBoolean(KEY_HAPTIC, value).apply()
 
-    /** Keyboard height in percent of the default key height. */
-    var keyboardHeightPercent: Int
-        get() = raw.getInt(KEY_KEYBOARD_HEIGHT, DEFAULT_KEYBOARD_HEIGHT_PERCENT)
-            .coerceIn(MIN_KEYBOARD_HEIGHT_PERCENT, MAX_KEYBOARD_HEIGHT_PERCENT)
-        set(value) = raw.edit().putInt(
-            KEY_KEYBOARD_HEIGHT,
-            value.coerceIn(MIN_KEYBOARD_HEIGHT_PERCENT, MAX_KEYBOARD_HEIGHT_PERCENT),
-        ).apply()
+    /**
+     * Keyboard height in percent of the default key height, remembered
+     * per screen class (cover / main, see SizeAdjust) so a foldable
+     * keeps each screen's size. A screen with no value of its own
+     * falls back to the pre-per-screen [KEY_KEYBOARD_HEIGHT] value,
+     * so an existing install keeps its height on both screens until
+     * one of them is adjusted; the legacy key itself is no longer
+     * written.
+     */
+    fun keyboardHeightPercent(screen: ScreenClass): Int {
+        val key = SizeAdjust.keyFor(KEY_KEYBOARD_HEIGHT, screen)
+        val value = if (raw.contains(key)) {
+            runCatching { raw.getInt(key, DEFAULT_KEYBOARD_HEIGHT_PERCENT) }
+                .getOrDefault(DEFAULT_KEYBOARD_HEIGHT_PERCENT)
+        } else {
+            runCatching { raw.getInt(KEY_KEYBOARD_HEIGHT, DEFAULT_KEYBOARD_HEIGHT_PERCENT) }
+                .getOrDefault(DEFAULT_KEYBOARD_HEIGHT_PERCENT)
+        }
+        return SizeAdjust.clampHeight(value)
+    }
+
+    fun setKeyboardHeightPercent(screen: ScreenClass, value: Int) {
+        raw.edit()
+            .putInt(SizeAdjust.keyFor(KEY_KEYBOARD_HEIGHT, screen), SizeAdjust.clampHeight(value))
+            .apply()
+    }
 
     /**
      * Side dock: where the candidate bar and keyboard sit across the screen.
@@ -79,15 +97,58 @@ class Prefs(context: Context) {
         get() = KeyboardDock.fromStored(runCatching { raw.getString(KEY_KEYBOARD_DOCK, null) }.getOrNull())
         set(value) = raw.edit().putString(KEY_KEYBOARD_DOCK, value.stored).apply()
 
-    /** Width of the docked input view in percent of the screen width. Unused when centered. */
-    var keyboardDockWidthPercent: Int
-        get() = runCatching { raw.getInt(KEY_KEYBOARD_DOCK_WIDTH, DEFAULT_DOCK_WIDTH_PERCENT) }
-            .getOrDefault(DEFAULT_DOCK_WIDTH_PERCENT)
-            .coerceIn(MIN_DOCK_WIDTH_PERCENT, MAX_DOCK_WIDTH_PERCENT)
-        set(value) = raw.edit().putInt(
-            KEY_KEYBOARD_DOCK_WIDTH,
-            value.coerceIn(MIN_DOCK_WIDTH_PERCENT, MAX_DOCK_WIDTH_PERCENT),
-        ).apply()
+    /**
+     * Width of the docked input view in percent of the screen width,
+     * remembered per screen class like the height (unused when
+     * centered). Falls back to the legacy [KEY_KEYBOARD_DOCK_WIDTH]
+     * value until the screen has its own.
+     */
+    fun keyboardDockWidthPercent(screen: ScreenClass): Int {
+        val key = SizeAdjust.keyFor(KEY_KEYBOARD_DOCK_WIDTH, screen)
+        val value = if (raw.contains(key)) {
+            runCatching { raw.getInt(key, DEFAULT_DOCK_WIDTH_PERCENT) }
+                .getOrDefault(DEFAULT_DOCK_WIDTH_PERCENT)
+        } else {
+            runCatching { raw.getInt(KEY_KEYBOARD_DOCK_WIDTH, DEFAULT_DOCK_WIDTH_PERCENT) }
+                .getOrDefault(DEFAULT_DOCK_WIDTH_PERCENT)
+        }
+        return SizeAdjust.clampDockWidth(value)
+    }
+
+    fun setKeyboardDockWidthPercent(screen: ScreenClass, value: Int) {
+        raw.edit()
+            .putInt(SizeAdjust.keyFor(KEY_KEYBOARD_DOCK_WIDTH, screen), SizeAdjust.clampDockWidth(value))
+            .apply()
+    }
+
+    /**
+     * Width (layout weight) of the split layout's central blank,
+     * remembered per screen class (only the main screen can show the
+     * split layout, but the value is kept the same way). Default 2.5
+     * is the historical fixed spacer.
+     */
+    fun splitSpacerWeight(screen: ScreenClass): Float {
+        val key = SizeAdjust.keyFor(KEY_SPLIT_SPACER_WEIGHT, screen)
+        val value = runCatching { raw.getFloat(key, SizeAdjust.DEFAULT_SPACER_WEIGHT) }
+            .getOrDefault(SizeAdjust.DEFAULT_SPACER_WEIGHT)
+        return SizeAdjust.clampSpacer(value)
+    }
+
+    fun setSplitSpacerWeight(screen: ScreenClass, value: Float) {
+        raw.edit()
+            .putFloat(SizeAdjust.keyFor(KEY_SPLIT_SPACER_WEIGHT, screen), SizeAdjust.roundSpacer(value))
+            .apply()
+    }
+
+    /**
+     * Size-adjust mode: the adjust bar (height / width handles, split
+     * toggle) shown above the candidate bar. Toggled from the settings
+     * screen and by long-pressing the あa1 cycle key on the keyboard;
+     * persisted so both stay in step.
+     */
+    var sizeAdjustMode: Boolean
+        get() = raw.getBoolean(KEY_SIZE_ADJUST_MODE, false)
+        set(value) = raw.edit().putBoolean(KEY_SIZE_ADJUST_MODE, value).apply()
 
     /**
      * Rows of the candidate bar (1–3). More rows wrap the candidates and make the
@@ -261,6 +322,20 @@ class Prefs(context: Context) {
         const val MAX_KEYBOARD_HEIGHT_PERCENT = 150
         const val KEY_KEYBOARD_DOCK = "keyboard_dock"
         const val KEY_KEYBOARD_DOCK_WIDTH = "keyboard_dock_width_percent"
+        const val KEY_SPLIT_SPACER_WEIGHT = "split_spacer_weight"
+        const val KEY_SIZE_ADJUST_MODE = "size_adjust_mode"
+
+        /** Every key that can change the keyboard's size, legacy and per-screen alike. */
+        val KEYBOARD_SIZE_KEYS: Set<String> = buildSet {
+            add(KEY_KEYBOARD_HEIGHT)
+            add(KEY_KEYBOARD_DOCK_WIDTH)
+            add(KEY_SPLIT_SPACER_WEIGHT)
+            for (screen in ScreenClass.entries) {
+                add(SizeAdjust.keyFor(KEY_KEYBOARD_HEIGHT, screen))
+                add(SizeAdjust.keyFor(KEY_KEYBOARD_DOCK_WIDTH, screen))
+                add(SizeAdjust.keyFor(KEY_SPLIT_SPACER_WEIGHT, screen))
+            }
+        }
         const val DEFAULT_DOCK_WIDTH_PERCENT = 75
         const val MIN_DOCK_WIDTH_PERCENT = 60
         const val MAX_DOCK_WIDTH_PERCENT = 90

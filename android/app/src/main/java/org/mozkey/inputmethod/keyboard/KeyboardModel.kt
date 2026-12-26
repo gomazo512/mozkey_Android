@@ -210,20 +210,35 @@ object KeyboardLayouts {
         showSwitchKey: Boolean = true,
         split: Boolean = false,
         leftNumber: Boolean = false,
-    ): KeyboardLayout = when (mode) {
-        // The left-number variant exists only where its ↔ toggle key does:
-        // split kana flick with the 🌐 switch key hidden.
-        KeyboardMode.KANA_FLICK -> when {
-            split && !showSwitchKey && leftNumber -> kanaFlickSplitLeftNumber()
-            split -> kanaFlickSplit(showSwitchKey)
-            else -> kanaFlick(showSwitchKey)
+        spacerWeight: Float = DEFAULT_SPACER_WEIGHT,
+    ): KeyboardLayout {
+        // The split layouts' central blank, adjustable from the size-adjust
+        // bar (0.5-5.0, historical fixed value 2.5). Bottom rows whose
+        // central space key stands in for the spacer take the same delta
+        // on that key, so the inner boundary stays aligned between rows.
+        val spacer = spacerWeight.coerceIn(MIN_SPACER_WEIGHT, MAX_SPACER_WEIGHT)
+        return when (mode) {
+            // The left-number variant exists only where its ↔ toggle key does:
+            // split kana flick with the 🌐 switch key hidden.
+            KeyboardMode.KANA_FLICK -> when {
+                split && !showSwitchKey && leftNumber -> kanaFlickSplitLeftNumber(spacer)
+                split -> kanaFlickSplit(showSwitchKey, spacer)
+                else -> kanaFlick(showSwitchKey)
+            }
+            KeyboardMode.KANA_QWERTY ->
+                if (split) kanaQwertySplit(showSwitchKey, spacer) else kanaQwerty(showSwitchKey)
+            KeyboardMode.ALPHABET ->
+                if (split) alphabetSplit(showSwitchKey, spacer) else alphabet(showSwitchKey)
+            KeyboardMode.NUMBER ->
+                if (split) numberSplit(showSwitchKey, spacer) else number(showSwitchKey)
+            KeyboardMode.SYMBOL_1 -> if (split) symbols1Split(spacer) else symbols1(showSwitchKey)
+            KeyboardMode.SYMBOL_2 -> if (split) symbols2Split(spacer) else symbols2(showSwitchKey)
         }
-        KeyboardMode.KANA_QWERTY -> if (split) kanaQwertySplit(showSwitchKey) else kanaQwerty(showSwitchKey)
-        KeyboardMode.ALPHABET -> if (split) alphabetSplit(showSwitchKey) else alphabet(showSwitchKey)
-        KeyboardMode.NUMBER -> if (split) numberSplit(showSwitchKey) else number(showSwitchKey)
-        KeyboardMode.SYMBOL_1 -> if (split) symbols1Split() else symbols1(showSwitchKey)
-        KeyboardMode.SYMBOL_2 -> if (split) symbols2Split() else symbols2(showSwitchKey)
     }
+
+    const val DEFAULT_SPACER_WEIGHT = 2.5f
+    const val MIN_SPACER_WEIGHT = 0.5f
+    const val MAX_SPACER_WEIGHT = 5.0f
 
     private fun fn(label: String, key: FunctionKey, weight: Float = 1f, repeatable: Boolean = false) =
         Key(label, KeyAction.Function(key), weight = weight, functional = true, repeatable = repeatable)
@@ -295,7 +310,7 @@ object KeyboardLayouts {
     private fun cycleKey(weight: Float = 1f) = fn(LABEL_CYCLE, FunctionKey.MODE_CYCLE, weight = weight)
 
     /** Central blank of a split layout. */
-    private fun spacer(weight: Float = 2.5f) =
+    private fun spacer(weight: Float = DEFAULT_SPACER_WEIGHT) =
         Key("", KeyAction.Function(FunctionKey.NONE), weight = weight, invisible = true)
 
     const val LABEL_CYCLE = "あa1"
@@ -611,14 +626,14 @@ object KeyboardLayouts {
     // Central invisible spacer; both thumbs keep their own key block, with the
     // boundary keys duplicated on both sides like Gboard's split keyboard.
 
-    private fun kanaFlickSplit(showSwitchKey: Boolean) = KeyboardLayout(
+    private fun kanaFlickSplit(showSwitchKey: Boolean, spacerWeight: Float) = KeyboardLayout(
         rows = listOf(
             listOf(
                 kanaTopLeftSlot(showSwitchKey),
                 flick("あいうえお", "1_;:@"),
                 flick("かきくけこ", "2abc|"),
                 flick("さしすせそ", "3def~"),
-                spacer(),
+                spacer(spacerWeight),
                 flick("あいうえお", "1_;:@"),
                 flick("かきくけこ", "2abc|"),
                 flick("さしすせそ", "3def~"),
@@ -629,7 +644,7 @@ object KeyboardLayouts {
                 flick("たちつてと", "4ghi$"),
                 flick("なにぬねの", "5jkl%"),
                 flick("はひふへほ", "6mno&"),
-                spacer(),
+                spacer(spacerWeight),
                 flick("たちつてと", "4ghi$"),
                 flick("なにぬねの", "5jkl%"),
                 flick("はひふへほ", "6mno&"),
@@ -640,7 +655,7 @@ object KeyboardLayouts {
                 flick("まみむめも", "7pqrs"),
                 flick("や(ゆ)よ", "8tuv^"),
                 flick("らりるれろ", "9wxyz"),
-                spacer(),
+                spacer(spacerWeight),
                 flick("まみむめも", "7pqrs"),
                 flick("や(ゆ)よ", "8tuv^"),
                 flick("らりるれろ", "9wxyz"),
@@ -651,7 +666,7 @@ object KeyboardLayouts {
                 smallDakutenKey(),
                 flick("わをんー〜", "0+/-<"),
                 flick("、。？！…", "#,?!>"),
-                spacer(),
+                spacer(spacerWeight),
                 // While composing, this key becomes 小゛゜ like the left one
                 // (Gboard's split kana layout); it returns on commit. With
                 // the 🌐 switch key hidden it is the ↔ toggle instead: a tap
@@ -679,7 +694,8 @@ object KeyboardLayouts {
      * Split kana flick with the left block swapped for a number pad, like
      * Gboard's ↔ toggle (only with the 🌐 switch key hidden; the toggle key
      * sits in its slot at the right block's bottom left). Both blocks are
-     * five keys wide; the spacer is 3.125 so each block keeps the plain
+     * five keys wide; the spacer is 1.25x the plain spacer (3.125 at the
+     * default) so each block keeps the plain
      * split kana block's share of the width (4/10.5 = 5/13.125) and the
      * central blank does not move when toggling. While composing the ↔
      * becomes 小゛゜, so the toggle can only be tapped with no composition;
@@ -692,7 +708,7 @@ object KeyboardLayouts {
      * (あa1's 1) keeps committing directly. The mode keys (あa1, ↔), the
      * pickers (!?#, ☺) and the bracket-pair keys keep their own behaviour.
      */
-    private fun kanaFlickSplitLeftNumber() = KeyboardLayout(
+    private fun kanaFlickSplitLeftNumber(spacerWeight: Float) = KeyboardLayout(
         rows = listOf(
             listOf(
                 // Gboard-style symbol selection instead of flick symbols.
@@ -700,7 +716,7 @@ object KeyboardLayouts {
                 digitKey("1", asIs = true), digitKey("2", asIs = true),
                 digitKey("3", asIs = true),
                 bracketPairKey("（", "）"),
-                spacer(3.125f),
+                spacer(spacerWeight * 1.25f),
                 fn(LABEL_COMMIT_UNDO, FunctionKey.COMMIT_UNDO),
                 kana("あいうえお"),
                 kana("かきくけこ"),
@@ -712,7 +728,7 @@ object KeyboardLayouts {
                 digitKey("4", asIs = true), digitKey("5", asIs = true),
                 digitKey("6", asIs = true),
                 bracketPairKey("「", "」"),
-                spacer(3.125f),
+                spacer(spacerWeight * 1.25f),
                 fn("←", FunctionKey.LEFT, repeatable = true),
                 kana("たちつてと"),
                 kana("なにぬねの"),
@@ -724,7 +740,7 @@ object KeyboardLayouts {
                 digitKey("7", asIs = true), digitKey("8", asIs = true),
                 digitKey("9", asIs = true),
                 bracketPairKey("【", "】"),
-                spacer(3.125f),
+                spacer(spacerWeight * 1.25f),
                 textAsIs("&"),
                 kana("まみむめも"),
                 kana("や(ゆ)よ"),
@@ -738,7 +754,7 @@ object KeyboardLayouts {
                 digitKey("0", asIs = true),
                 flickText(".,-/", ".", ",", "-", "/", null, asIs = true),
                 textAsIs("・"),
-                spacer(3.125f),
+                spacer(spacerWeight * 1.25f),
                 fn(LABEL_LEFT_NUMBER_TOGGLE, FunctionKey.TOGGLE_LEFT_NUMBER).let {
                     Key(it.label, it.action, weight = it.weight, functional = it.functional,
                         composingAlt = smallDakutenKey())
@@ -753,33 +769,34 @@ object KeyboardLayouts {
         ),
     )
 
-    private fun numberSplit(showSwitchKey: Boolean) = KeyboardLayout(
+    private fun numberSplit(showSwitchKey: Boolean, spacerWeight: Float) = KeyboardLayout(
         rows = listOf(
             listOf(
                 text("-"), text("+"), text("*"), text("/"),
-                spacer(),
+                spacer(spacerWeight),
                 digitKey("1"), digitKey("2"), digitKey("3"), text("%"),
             ),
             listOf(
                 text("("), text(")"), text("{"), text("}"),
-                spacer(),
+                spacer(spacerWeight),
                 digitKey("4"), digitKey("5"), digitKey("6"), text("="),
             ),
             listOf(
                 text("√"), text("π"), text("×"), text("÷"),
-                spacer(),
+                spacer(spacerWeight),
                 digitKey("7"), digitKey("8"), digitKey("9"),
                 fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
             ),
             // Gboard-style bottom row: one wide central space instead of a
             // duplicated pair. Total weight stays 10.5 like every other row,
-            // so the rows above and their 2.5 spacer keep their geometry;
+            // so the rows above keep their geometry; the space takes the
+            // spacer's delta from the default (see forMode),
             // the side keys widen slightly (1.12) so the space spans roughly
             // 32%..68% of the width, as measured on Gboard.
             listOf(
                 cycleKey(weight = 1.12f), text(",", weight = 1.12f),
                 flickText("!?#", "!", "?", "#", null, null, weight = 1.12f),
-                fn(LABEL_SPACE, FunctionKey.SPACE, weight = 3.78f),
+                fn(LABEL_SPACE, FunctionKey.SPACE, weight = 3.78f + (spacerWeight - DEFAULT_SPACER_WEIGHT)),
                 digitKey("0", weight = 1.12f), text(".", weight = 1.12f),
                 fn(LABEL_ENTER, FunctionKey.ENTER, weight = 1.12f),
             ),
@@ -790,28 +807,30 @@ object KeyboardLayouts {
      * Bottom row of a split QWERTY layout, Gboard-style: one wide space in the
      * middle instead of a duplicated pair. The row's total weight matches the
      * old bottom row (13.1), so every other row keeps its exact geometry and
-     * the central spacer stays 2.5 wide; the space spans roughly 28%..66% of
+     * the central spacer keeps its width; the space spans roughly 28%..66% of
      * the width, as measured on Gboard, so both thumbs reach its edges.
      */
-    private fun qwertySplitBottomRow(left: List<Key>, comma: Key, spaceLabel: String, period: Key) =
+    private fun qwertySplitBottomRow(
+        left: List<Key>, comma: Key, spaceLabel: String, period: Key, spacerWeight: Float,
+    ) =
         left + comma +
-            fn(spaceLabel, FunctionKey.SPACE, weight = 5.0f) +
+            fn(spaceLabel, FunctionKey.SPACE, weight = 5.0f + (spacerWeight - DEFAULT_SPACER_WEIGHT)) +
             period +
             fn("←", FunctionKey.LEFT, weight = 1.05f, repeatable = true) +
             fn("→", FunctionKey.RIGHT, weight = 1.05f, repeatable = true) +
             fn(LABEL_ENTER, FunctionKey.ENTER, weight = 1.35f)
 
-    private fun kanaQwertySplit(showSwitchKey: Boolean) = KeyboardLayout(
+    private fun kanaQwertySplit(showSwitchKey: Boolean, spacerWeight: Float) = KeyboardLayout(
         rows = listOf(
-            textRow("12345") + spacer() + textRow("67890"),
-            "qwert".map { mozc(it.toString(), it) } + spacer() +
+            textRow("12345") + spacer(spacerWeight) + textRow("67890"),
+            "qwert".map { mozc(it.toString(), it) } + spacer(spacerWeight) +
                 "yuiop".map { mozc(it.toString(), it) },
-            "asdfg".map { mozc(it.toString(), it) } + spacer() +
+            "asdfg".map { mozc(it.toString(), it) } + spacer(spacerWeight) +
                 "ghjkl".map { mozc(it.toString(), it) } + mozc("ー", '-', weight = 0.7f),
             // あa1 / ⌫ about 1.4x the letter keys, inside the same block
             // width: the inner v/b boundary does not move.
             listOf(cycleKey(weight = 1.3f)) +
-                "zxcv".map { mozc(it.toString(), it, weight = 0.925f) } + spacer() +
+                "zxcv".map { mozc(it.toString(), it, weight = 0.925f) } + spacer(spacerWeight) +
                 "vbnm".map { mozc(it.toString(), it, weight = 0.925f) } +
                 fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.3f, repeatable = true),
             qwertySplitBottomRow(
@@ -824,19 +843,20 @@ object KeyboardLayouts {
                 comma = mozc("、", ',', weight = 1.2f),
                 spaceLabel = LABEL_SPACE,
                 period = mozc("。", '.', weight = 1.05f),
+                spacerWeight = spacerWeight,
             ),
         ),
     )
 
-    private fun alphabetSplit(showSwitchKey: Boolean) = KeyboardLayout(
+    private fun alphabetSplit(showSwitchKey: Boolean, spacerWeight: Float) = KeyboardLayout(
         rows = listOf(
-            textRow("12345") + spacer() + textRow("67890"),
-            textRow("qwert") + spacer() + textRow("yuiop"),
-            textRow("asdfg") + spacer() + textRow("ghjkl"),
+            textRow("12345") + spacer(spacerWeight) + textRow("67890"),
+            textRow("qwert") + spacer(spacerWeight) + textRow("yuiop"),
+            textRow("asdfg") + spacer(spacerWeight) + textRow("ghjkl"),
             // Shift / ⌫ about 1.4x the letter keys, inside the same block
             // width: the inner v/b boundary does not move.
             listOf(fn(LABEL_SHIFT, FunctionKey.SHIFT, weight = 1.3f)) +
-                "zxcv".map { text(it.toString(), weight = 0.925f) } + spacer() +
+                "zxcv".map { text(it.toString(), weight = 0.925f) } + spacer(spacerWeight) +
                 "vbnm".map { text(it.toString(), weight = 0.925f) } +
                 fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.3f, repeatable = true),
             qwertySplitBottomRow(
@@ -847,6 +867,7 @@ object KeyboardLayouts {
                 comma = text(",", weight = 1.2f),
                 spaceLabel = "space",
                 period = text(".", weight = 1.05f),
+                spacerWeight = spacerWeight,
             ),
         ),
     )
@@ -855,16 +876,17 @@ object KeyboardLayouts {
      * Bottom row of the split symbol layouts, Gboard-style: あいう back to
      * kana, comma, 1234 to the number pad, one wide central space, period,
      * enter. Total weight 12.5 matches the rows above, so their geometry
-     * (and the 2.5 central spacer) is unchanged.
+     * (and the central spacer) is unchanged; the space takes the
+    // spacer's delta from the default (see forMode).
      */
     // Same bottom-row geometry as the split QWERTY layout: the space's
     // right side is shortened to keep the cursor arrows, total weight
     // stays 12.5 so the rows above keep their exact geometry.
-    private fun symbolBottomRowSplit() = listOf(
+    private fun symbolBottomRowSplit(spacerWeight: Float) = listOf(
         fn("あいう", FunctionKey.MODE_KANA, weight = 1.2f),
         text(",", weight = 1.2f),
         fn("1234", FunctionKey.MODE_NUMBER, weight = 1.2f),
-        fn("space", FunctionKey.SPACE, weight = 4.4f),
+        fn("space", FunctionKey.SPACE, weight = 4.4f + (spacerWeight - DEFAULT_SPACER_WEIGHT)),
         text(".", weight = 1.05f),
         fn("←", FunctionKey.LEFT, weight = 1.05f, repeatable = true),
         fn("→", FunctionKey.RIGHT, weight = 1.05f, repeatable = true),
@@ -874,28 +896,28 @@ object KeyboardLayouts {
     // Split symbol page 1 follows Gboard's split symbol layout. Symbols
     // that used to live here but not in Gboard's page 1 (、。) moved to
     // page 2, so the union of both pages loses nothing.
-    private fun symbols1Split() = KeyboardLayout(
+    private fun symbols1Split(spacerWeight: Float) = KeyboardLayout(
         rows = listOf(
-            textRow("12345") + spacer() + textRow("67890"),
-            textRow("@#¥%&") + spacer() + textRow("-+()/"),
+            textRow("12345") + spacer(spacerWeight) + textRow("67890"),
+            textRow("@#¥%&") + spacer(spacerWeight) + textRow("-+()/"),
             // =\< toggles to page 2; the wide page/backspace keys keep both
             // thumb blocks at width 5, so the inner boundary does not move.
             listOf(fn("=\\<", FunctionKey.SYMBOL_PAGE, weight = 1.7f)) +
-                "*\"'".map { text(it.toString(), weight = 1.1f) } + spacer() +
+                "*\"'".map { text(it.toString(), weight = 1.1f) } + spacer(spacerWeight) +
                 ":;!?".map { text(it.toString(), weight = 0.925f) } +
                 fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.3f, repeatable = true),
-            symbolBottomRowSplit(),
+            symbolBottomRowSplit(spacerWeight),
         ),
     )
 
-    private fun symbols2Split() = KeyboardLayout(
+    private fun symbols2Split(spacerWeight: Float) = KeyboardLayout(
         rows = listOf(
-            textRow("[]{}#") + spacer() + textRow("%^*+="),
-            textRow("_\\|~<") + spacer() + textRow(">€$£・"),
-            listOf(fn("=\\<", FunctionKey.SYMBOL_PAGE)) + textRow("「」ー〜") + spacer() +
+            textRow("[]{}#") + spacer(spacerWeight) + textRow("%^*+="),
+            textRow("_\\|~<") + spacer(spacerWeight) + textRow(">€$£・"),
+            listOf(fn("=\\<", FunctionKey.SYMBOL_PAGE)) + textRow("「」ー〜") + spacer(spacerWeight) +
                 textRow("…＠※、。") +
                 fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, repeatable = true),
-            symbolBottomRowSplit(),
+            symbolBottomRowSplit(spacerWeight),
         ),
     )
 
