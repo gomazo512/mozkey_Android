@@ -96,6 +96,15 @@ class EmojiPickerView(context: Context) : LinearLayout(context) {
         addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40f).toInt()))
 
         grid = GridView(context).apply {
+            // Never leave this at GridView's AUTO_FIT default: with no
+            // column width set that measures as a single column, and on
+            // the first open (the picker starts GONE, so show() runs at
+            // width 0) nothing corrected it before the first layout, so
+            // only one column of emoji appeared until a tab switch or a
+            // reopen re-ran refresh() at a real width. Start at the
+            // minimum and refine in onMeasure, before the grid itself
+            // is measured.
+            numColumns = MIN_COLUMNS
             adapter = this@EmojiPickerView.adapter
             verticalSpacing = dp(2f).toInt()
             horizontalSpacing = dp(2f).toInt()
@@ -207,6 +216,15 @@ class EmojiPickerView(context: Context) : LinearLayout(context) {
         }
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // Settle the column count from the width we are about to be
+        // measured at, so the grid's first measure (first open, when
+        // width is still 0 and onSizeChanged has not run) already uses
+        // the real column count instead of a stale one.
+        updateColumns(MeasureSpec.getSize(widthMeasureSpec))
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateColumns(w)
@@ -216,11 +234,7 @@ class EmojiPickerView(context: Context) : LinearLayout(context) {
     private fun updateColumns(widthPx: Int) {
         if (widthPx <= 0) return
         val widthDp = widthPx / resources.displayMetrics.density
-        val columns = if (selectedId == EmojiData.KAOMOJI_ID) {
-            (widthDp / 110f).toInt().coerceIn(3, 6)
-        } else {
-            (widthDp / 52f).toInt().coerceIn(7, 16)
-        }
+        val columns = columnsForWidthDp(widthDp, selectedId == EmojiData.KAOMOJI_ID)
         if (grid.numColumns != columns) grid.numColumns = columns
     }
 
@@ -262,7 +276,17 @@ class EmojiPickerView(context: Context) : LinearLayout(context) {
         }
     }
 
-    private companion object {
+    companion object {
+        const val MIN_COLUMNS = 7
+
+        /** Column count for a picker [widthDp] wide; kaomoji cells are wider. */
+        internal fun columnsForWidthDp(widthDp: Float, kaomoji: Boolean): Int =
+            if (kaomoji) {
+                (widthDp / 110f).toInt().coerceIn(3, 6)
+            } else {
+                (widthDp / 52f).toInt().coerceIn(MIN_COLUMNS, 16)
+            }
+
         const val REPEAT_DELAY_MS = 400L
 
         /** Same repeat cadence as the keyboard's ⌫ key. */

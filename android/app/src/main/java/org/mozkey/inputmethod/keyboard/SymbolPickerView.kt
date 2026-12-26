@@ -130,9 +130,16 @@ class SymbolPickerView(context: Context) : LinearLayout(context) {
             addView(categoryList, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        body.addView(categoryScroll, LayoutParams(dp(84f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        body.addView(categoryScroll, LayoutParams(dp(CATEGORY_WIDTH_DP).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
 
         grid = GridView(context).apply {
+            // Never leave this at GridView's AUTO_FIT default: with no
+            // column width set that measures as a single column, and on
+            // the first open (the picker starts GONE, so show() runs at
+            // width 0) nothing corrected it before the first layout.
+            // Start at the minimum and refine in onMeasure, before the
+            // grid itself is measured. (Same fix as EmojiPickerView.)
+            numColumns = MIN_COLUMNS
             adapter = this@SymbolPickerView.adapter
             verticalSpacing = dp(2f).toInt()
             horizontalSpacing = dp(2f).toInt()
@@ -206,16 +213,26 @@ class SymbolPickerView(context: Context) : LinearLayout(context) {
         }
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // Settle the column count from the width we are about to be
+        // measured at (minus the category column), so the grid's first
+        // measure already uses the real column count.
+        updateColumns(MeasureSpec.getSize(widthMeasureSpec) - dp(CATEGORY_WIDTH_DP).toInt())
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        updateColumns(grid.width)
+        // Not grid.width: children are laid out after onSizeChanged, so
+        // on the first open grid.width is still its old value (0).
+        updateColumns(w - dp(CATEGORY_WIDTH_DP).toInt())
     }
 
     /** More columns on a wide (split) screen. */
     private fun updateColumns(gridWidthPx: Int) {
         if (gridWidthPx <= 0) return
         val widthDp = gridWidthPx / resources.displayMetrics.density
-        val columns = (widthDp / 52f).toInt().coerceIn(5, 16)
+        val columns = columnsForWidthDp(widthDp)
         if (grid.numColumns != columns) grid.numColumns = columns
     }
 
@@ -253,7 +270,14 @@ class SymbolPickerView(context: Context) : LinearLayout(context) {
         }
     }
 
-    private companion object {
+    companion object {
+        const val MIN_COLUMNS = 5
+        const val CATEGORY_WIDTH_DP = 84f
+
+        /** Column count for a symbol grid [widthDp] wide. */
+        internal fun columnsForWidthDp(widthDp: Float): Int =
+            (widthDp / 52f).toInt().coerceIn(MIN_COLUMNS, 16)
+
         const val REPEAT_DELAY_MS = 400L
 
         /** Same repeat cadence as the keyboard's ⌫ key. */
