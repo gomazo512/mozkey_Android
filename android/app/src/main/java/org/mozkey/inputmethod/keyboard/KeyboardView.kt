@@ -269,12 +269,21 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     private fun dp(value: Float): Float =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, resources.displayMetrics)
 
-    private fun rowHeightPx(): Float {
-        // Shrink the keys on short (landscape) windows so the app stays visible.
+    /** Shrink factor on short (landscape) windows so the app stays visible. */
+    private fun landscapeScale(): Float {
         val screenHeightDp = resources.configuration.screenHeightDp
-        val scale = if (screenHeightDp in 1 until 480) 0.78f else 1f
-        return dp(keyboardLayout.rowHeightDp * scale * heightScale)
+        return if (screenHeightDp in 1 until 480) 0.78f else 1f
     }
+
+    private fun rowHeightPx(): Float =
+        dp(keyboardLayout.rowHeightDp * landscapeScale() * heightScale)
+
+    /**
+     * Scale for the fixed-size arrow marks (enter, commit undo): they
+     * keep one physical size across modes, growing only with the
+     * user's height setting and the landscape shrink, like the keys.
+     */
+    private fun arrowScale(): Float = landscapeScale() * heightScale
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -488,15 +497,17 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
     /**
      * Draws the enter key's return arrow as a filled polygon in
      * Gboard's shape (arrowhead left, slim shaft bending up at the
-     * right), centered where the label sat and about the label's size,
-     * with rounded corners. The color is the label color already
+     * right), centered where the label sat, at one fixed size in
+     * every mode (two thirds of it in split layouts), with rounded
+     * corners. The color is the label color already
      * chosen for this state, so it follows the theme (dark on the light
      * accent key, light on the dark one) and the pressed state exactly
      * like the text did.
      */
     private fun drawEnterArrow(canvas: Canvas, rect: RectF, color: Int) {
-        var height = rect.height() * 0.45f
-        var width = height * 1.2f
+        var height = dp(KeyboardLayouts.enterArrowHeightDp(keyboardLayout.isSplit)) *
+            arrowScale()
+        var width = height * KeyboardLayouts.ENTER_ARROW_WIDTH_RATIO
         val maxWidth = rect.width() - dp(6f)
         if (width > maxWidth) {
             val scale = maxWidth / width
@@ -526,18 +537,20 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
      * as two stroked paths in the approved mock's proportions: the
      * left-pointing arrowhead and the shaft curving down at the
      * right with no tail below, thick with round caps and joins.
-     * Centered where the label sat, small like Gboard's (about 40%
-     * of the key width). The color is the label
+     * Centered where the label sat, at the same fixed size as the
+     * enter arrow in every mode, split or not. The color is the label
      * color already chosen for this state, so the active / greyed /
      * pressed appearance follows the theme exactly like the text did.
      */
     private fun drawCommitUndoArrow(canvas: Canvas, rect: RectF, color: Int) {
-        var width = rect.width() * 0.40f
-        var height = width *
-            (KeyboardLayouts.UNDO_ARROW_BOX_HEIGHT / KeyboardLayouts.UNDO_ARROW_BOX_WIDTH)
+        var height = dp(KeyboardLayouts.undoArrowHeightDp(keyboardLayout.isSplit)) *
+            arrowScale()
+        var width = height *
+            (KeyboardLayouts.UNDO_ARROW_BOX_WIDTH / KeyboardLayouts.UNDO_ARROW_BOX_HEIGHT)
         val maxHeight = rect.height() - dp(6f)
-        if (height > maxHeight) {
-            val scale = maxHeight / height
+        val maxWidth = rect.width() - dp(6f)
+        if (height > maxHeight || width > maxWidth) {
+            val scale = minOf(maxHeight / height, maxWidth / width)
             width *= scale
             height *= scale
         }

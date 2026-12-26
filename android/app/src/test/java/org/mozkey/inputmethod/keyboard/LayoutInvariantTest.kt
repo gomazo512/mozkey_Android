@@ -131,6 +131,42 @@ class LayoutInvariantTest {
     }
 
     @Test
+    fun arrowMarksKeepOneSizeAcrossModesAndSplitEnterShrinks() {
+        // The enter and commit-undo arrows are fixed-size marks: the
+        // same physical size in every mode on the cover screen, even
+        // though row heights (55/44 dp) and key widths differ. Only
+        // the split (tablet) enter arrow shrinks, to two thirds.
+        for (mode in KeyboardMode.entries) {
+            for (split in listOf(false, true)) {
+                for (leftNumber in listOf(false, true)) {
+                    val layout = KeyboardLayouts.forMode(
+                        mode, showSwitchKey = false, split = split,
+                        leftNumber = leftNumber,
+                    )
+                    assertEquals("$mode split=$split", split, layout.isSplit)
+                    assertEquals(
+                        "$mode split=$split",
+                        if (split) KeyboardLayouts.ENTER_ARROW_HEIGHT_DP * 2f / 3f
+                        else KeyboardLayouts.ENTER_ARROW_HEIGHT_DP,
+                        KeyboardLayouts.enterArrowHeightDp(layout.isSplit), 0.001f,
+                    )
+                    // The commit-undo arrow is the same size as the
+                    // enter arrow, following its split shrink too.
+                    assertEquals(
+                        "$mode split=$split",
+                        KeyboardLayouts.enterArrowHeightDp(layout.isSplit),
+                        KeyboardLayouts.undoArrowHeightDp(layout.isSplit), 0f,
+                    )
+                }
+            }
+        }
+        // Representative size: the old kana-flick enter arrow
+        // (55 dp row x 0.45, width 1.2x); the undo arrow matches it.
+        assertEquals(24.75f, KeyboardLayouts.ENTER_ARROW_HEIGHT_DP, 0f)
+        assertEquals(1.2f, KeyboardLayouts.ENTER_ARROW_WIDTH_RATIO, 0f)
+    }
+
+    @Test
     fun cycleKeyLabelAndHighlightedSegmentFollowMode() {
         // The label is あa1 (lowercase a, like Gboard) wherever the cycle
         // key exists, including the left-number split variant.

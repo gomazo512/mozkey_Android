@@ -192,6 +192,9 @@ class KeyboardLayout(val rows: List<List<Key>>) {
 
     val rowHeightDp: Float = TOTAL_HEIGHT_DP / rows.size
 
+    /** True for a split (tablet) layout: it carries the invisible spacer. */
+    val isSplit: Boolean = rows.any { row -> row.any { it.invisible } }
+
     companion object {
         /** Total keyboard height in dp (the old QWERTY 44 dp x 5 rows). */
         const val TOTAL_HEIGHT_DP = 220f
@@ -357,6 +360,30 @@ object KeyboardLayouts {
      * text, only the arrow label is drawn as the filled shape.
      */
     fun isEnterArrowLabel(label: String): Boolean = label == LABEL_ENTER
+
+    /**
+     * Fixed enter-arrow height in dp, the same in every mode so the
+     * mark does not change size when switching keyboards on the cover
+     * screen: the old kana-flick size (55 dp row x 0.45). The view
+     * still scales it with the user's height setting and the
+     * landscape shrink, like the keys themselves. In split (tablet)
+     * layouts it is two thirds of this, as the wider enter key made
+     * the full size look oversized there.
+     */
+    const val ENTER_ARROW_HEIGHT_DP = 24.75f
+    const val ENTER_ARROW_WIDTH_RATIO = 1.2f
+    const val SPLIT_ENTER_ARROW_SCALE = 2f / 3f
+
+    fun enterArrowHeightDp(split: Boolean): Float =
+        ENTER_ARROW_HEIGHT_DP * if (split) SPLIT_ENTER_ARROW_SCALE else 1f
+
+    /**
+     * Commit-undo arrow height in dp: the same size as the enter
+     * arrow, split layouts included (there it follows the enter
+     * arrow's two-thirds shrink), so the two marks always match.
+     * Width follows the stroke-inclusive box ratio below.
+     */
+    fun undoArrowHeightDp(split: Boolean): Float = enterArrowHeightDp(split)
     const val LABEL_SPACE = "空白"
     const val LABEL_SWITCH_IME = "🌐"
     const val LABEL_COMMIT_UNDO = "↩"
