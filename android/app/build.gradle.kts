@@ -11,7 +11,10 @@ android {
         minSdk = 30
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        // CI builds carry the commit so an installed APK can be told
+        // apart from older downloads (all builds share versionCode 1).
+        val buildSha = System.getenv("GITHUB_SHA")?.take(7)
+        versionName = if (buildSha.isNullOrBlank()) "0.1.0" else "0.1.0+$buildSha"
 
         ndk {
             // 64-bit only: arm64 for devices, x86_64 for the emulator.

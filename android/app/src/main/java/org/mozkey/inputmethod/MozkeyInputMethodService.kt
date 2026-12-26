@@ -1003,9 +1003,19 @@ class MozkeyInputMethodService :
         )
         popup.elevation = dp(8f).toFloat()
         // Above the keyboard's bottom-left, where the あa1 key sits in
-        // most layouts.
+        // most layouts. Clamp so the whole menu stays on screen even
+        // when the keyboard is tall (height scale up / adjust bar on).
+        menu.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val screenHeight = resources.displayMetrics.heightPixels
+        val yOffset = minOf(
+            keyboard.height + dp(8f),
+            (screenHeight - menu.measuredHeight).coerceAtLeast(0),
+        )
         popup.showAtLocation(
-            keyboard, Gravity.BOTTOM or Gravity.START, dp(8f), keyboard.height + dp(8f),
+            keyboard, Gravity.BOTTOM or Gravity.START, dp(8f), yOffset,
         )
     }
 

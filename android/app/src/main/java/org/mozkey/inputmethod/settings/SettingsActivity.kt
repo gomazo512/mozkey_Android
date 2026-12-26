@@ -585,6 +585,11 @@ class SettingsActivity : Activity() {
     private fun diagnosticsText(): String {
         val zenz = ZenzManager.current
         return buildString {
+            append("version=").append(
+                runCatching {
+                    packageManager.getPackageInfo(packageName, 0).versionName
+                }.getOrNull() ?: "-",
+            ).append('\n')
             append("service=").append(if (MozcEngine.current != null) "running" else "stopped").append('\n')
             append("engine_ready=").append(Diagnostics.engineReady).append('\n')
             append("config_live_conversion=").append(Diagnostics.configLiveConversion).append('\n')
