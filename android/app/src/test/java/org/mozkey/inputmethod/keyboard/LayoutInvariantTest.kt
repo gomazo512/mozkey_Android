@@ -160,9 +160,9 @@ class LayoutInvariantTest {
                 }
             }
         }
-        // Representative size: the old kana-flick enter arrow
-        // (55 dp row x 0.45, width 1.2x); the undo arrow matches it.
-        assertEquals(24.75f, KeyboardLayouts.ENTER_ARROW_HEIGHT_DP, 0f)
+        // Representative size: about the glyph height of the
+        // character labels (width 1.2x); the undo arrow matches it.
+        assertEquals(15f, KeyboardLayouts.ENTER_ARROW_HEIGHT_DP, 0f)
         assertEquals(1.2f, KeyboardLayouts.ENTER_ARROW_WIDTH_RATIO, 0f)
     }
 

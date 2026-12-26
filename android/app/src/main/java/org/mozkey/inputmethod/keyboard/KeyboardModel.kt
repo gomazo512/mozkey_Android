@@ -388,13 +388,15 @@ object KeyboardLayouts {
     /**
      * Fixed enter-arrow height in dp, the same in every mode so the
      * mark does not change size when switching keyboards on the cover
-     * screen: the old kana-flick size (55 dp row x 0.45). The view
+     * screen: about the glyph height of the character labels (the
+     * QWERTY label font is 44 dp row x 0.42, and the glyphs sit
+     * smaller than that). The view
      * still scales it with the user's height setting and the
      * landscape shrink, like the keys themselves. In split (tablet)
      * layouts it is two thirds of this, as the wider enter key made
      * the full size look oversized there.
      */
-    const val ENTER_ARROW_HEIGHT_DP = 24.75f
+    const val ENTER_ARROW_HEIGHT_DP = 15f
     const val ENTER_ARROW_WIDTH_RATIO = 1.2f
     const val SPLIT_ENTER_ARROW_SCALE = 2f / 3f
 
