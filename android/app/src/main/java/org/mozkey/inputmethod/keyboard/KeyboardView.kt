@@ -342,7 +342,9 @@ class KeyboardView(context: Context) : View(context), CandidateBarView.TrimTarge
                 else -> {}
             }
         }
-        if (shifted && action is KeyAction.Text) return key.label.uppercase()
+        if (shifted && (action is KeyAction.Text || action is KeyAction.MozcChar)) {
+            return key.label.uppercase()
+        }
         return key.label
     }
 

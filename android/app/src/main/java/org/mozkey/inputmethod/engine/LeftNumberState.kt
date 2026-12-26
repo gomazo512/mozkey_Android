@@ -5,9 +5,11 @@ package org.mozkey.inputmethod.engine
  * the left block, kana on the right) instead of kana on both sides.
  *
  * The variant is a keyboard the user switched to with the ↔ key, so it
- * stays until the user switches back with ↔: cycling あa1 through the
- * alphabet and number keyboards and back to kana returns to the
- * left-number variant, and moving to another text field keeps it too
+ * stays until the user switches back with ↔: cycling あa1 to the
+ * alphabet keyboard and back to kana returns to the left-number
+ * variant (while it is on show the cycle never goes to the number
+ * pad; see KeyboardLayouts.cycleTarget), and moving to another text
+ * field keeps it too
  * (the field's own starting mode still applies first; the variant shows
  * when kana comes up). Only the settings that remove the ↔ key's home
  * or change what kana means drop it: showing the 🌐 IME switch key again

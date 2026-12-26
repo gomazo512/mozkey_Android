@@ -347,6 +347,32 @@ object KeyboardLayouts {
      */
     fun cycleSegmentTextScale(segmentIndex: Int, currentSegment: Int): Float = 1f
 
+    /**
+     * Where the あa1 cycle key goes from [current]: kana -> alphabet ->
+     * number -> kana, except while the left-number split variant is on
+     * show ([leftNumberActive]), where it only toggles kana (the
+     * left-number layout) <-> alphabet and never goes to the number
+     * pad — that layout already has digits on its left block. The key
+     * label stays あa1 either way. [kanaMode] is the kana layout from
+     * settings (flick / QWERTY).
+     */
+    fun cycleTarget(
+        current: KeyboardMode, kanaMode: KeyboardMode, leftNumberActive: Boolean,
+    ): KeyboardMode = when (current) {
+        KeyboardMode.KANA_FLICK, KeyboardMode.KANA_QWERTY -> KeyboardMode.ALPHABET
+        KeyboardMode.ALPHABET ->
+            if (leftNumberActive) kanaMode else KeyboardMode.NUMBER
+        else -> kanaMode
+    }
+
+    /**
+     * A Mozc key code with Shift applied: romaji letters go uppercase
+     * (Mozc reads them as katakana / alphabet input, like Gboard's
+     * Japanese QWERTY Shift); every other code passes through.
+     */
+    fun mozcCodeWithShift(code: Int, shift: Boolean): Int =
+        if (shift && code in 'a'.code..'z'.code) code - ('a'.code - 'A'.code) else code
+
     /** A 12-key kana key, with its key codes looked up in [FlickCodes.KANA_KEYS]. */
     private fun kana(labels: String): Key = flick(labels, FlickCodes.KANA_KEYS.getValue(labels))
 
@@ -815,45 +841,65 @@ object KeyboardLayouts {
     )
 
     /**
-     * Bottom row of a split QWERTY layout, Gboard-style: one wide space in the
-     * middle instead of a duplicated pair. The row's total weight matches the
-     * old bottom row (13.1), so every other row keeps its exact geometry and
-     * the central spacer keeps its width; the space spans roughly 28%..66% of
-     * the width, as measured on Gboard, so both thumbs reach its edges.
+     * Split QWERTY geometry, Gboard-style, laid out on the bottom row's
+     * grid (the bottom row is the reference): あa1 / ⏎ and Shift / ⌫ are
+     * 1.35 wide, every other bottom key is 1 wide, and the rows above
+     * align to those columns — z under ?123, x under the comma, c under
+     * the space's left edge, b under the period, n under ◀, m under ▶,
+     * ⌫ over ⏎; row 3 is offset by 0.35 so s/d/f line up with
+     * ?123 / comma / space and h/j/k with period / ◀ / ▶, with g and v
+     * duplicated on both blocks like Gboard. Each thumb block is 5.35
+     * wide; rows 1-2 spread their five keys over the same block (1.07
+     * each, as measured on Gboard). Every row totals 10.7 + spacer, the
+     * bottom row included: its central space (5.5 at the default
+     * spacer, spanning roughly 25%..67%) takes the spacer's delta, so
+     * adjusting the central blank keeps every column aligned.
      */
     private fun qwertySplitBottomRow(
-        left: List<Key>, comma: Key, spaceLabel: String, period: Key, spacerWeight: Float,
-    ) =
-        left + comma +
-            fn(spaceLabel, FunctionKey.SPACE, weight = 5.0f + (spacerWeight - DEFAULT_SPACER_WEIGHT)) +
-            period +
-            fn("←", FunctionKey.LEFT, weight = 1.05f, repeatable = true) +
-            fn("→", FunctionKey.RIGHT, weight = 1.05f, repeatable = true) +
-            fn(LABEL_ENTER, FunctionKey.ENTER, weight = 1.35f)
+        comma: Key, spaceLabel: String, period: Key, spacerWeight: Float,
+    ) = listOf(
+        cycleKey(weight = 1.35f),
+        fn("?123", FunctionKey.MODE_SYMBOL),
+        comma,
+        fn(spaceLabel, FunctionKey.SPACE, weight = 5.5f + (spacerWeight - DEFAULT_SPACER_WEIGHT)),
+        period,
+        fn("◀", FunctionKey.LEFT, repeatable = true),
+        fn("▶", FunctionKey.RIGHT, repeatable = true),
+        fn(LABEL_ENTER, FunctionKey.ENTER, weight = 1.35f),
+    )
 
     private fun kanaQwertySplit(showSwitchKey: Boolean, spacerWeight: Float) = KeyboardLayout(
         rows = listOf(
-            textRow("12345") + spacer(spacerWeight) + textRow("67890"),
-            "qwert".map { mozc(it.toString(), it) } + spacer(spacerWeight) +
-                "yuiop".map { mozc(it.toString(), it) },
-            "asdfg".map { mozc(it.toString(), it) } + spacer(spacerWeight) +
-                "ghjkl".map { mozc(it.toString(), it) } + mozc("ー", '-', weight = 0.7f),
-            // あa1 / ⌫ about 1.4x the letter keys, inside the same block
-            // width: the inner v/b boundary does not move.
-            listOf(cycleKey(weight = 1.3f)) +
-                "zxcv".map { mozc(it.toString(), it, weight = 0.925f) } + spacer(spacerWeight) +
-                "vbnm".map { mozc(it.toString(), it, weight = 0.925f) } +
-                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.3f, repeatable = true),
-            qwertySplitBottomRow(
-                left = listOf(
-                    fn("記号", FunctionKey.MODE_SYMBOL, weight = 1.2f),
+            "12345".map { text(it.toString(), weight = 1.07f) } + spacer(spacerWeight) +
+                "67890".map { text(it.toString(), weight = 1.07f) },
+            "qwert".map { mozc(it.toString(), it, weight = 1.07f) } + spacer(spacerWeight) +
+                "yuiop".map { mozc(it.toString(), it, weight = 1.07f) },
+            // Offset by 0.35 onto the bottom row's columns (see above).
+            // The right block ends with l (0.65) and ー (0.7) sharing the
+            // ⏎ column, so ー keeps its key without widening the block.
+            listOf(spacer(0.35f)) +
+                "asdfg".map { mozc(it.toString(), it) } + spacer(spacerWeight) +
+                "ghjk".map { mozc(it.toString(), it) } +
+                mozc("l", 'l', weight = 0.65f) + mozc("ー", '-', weight = 0.7f),
+            // Shift over あa1, like Gboard; with the 🌐 switch key shown
+            // it takes this slot instead, so neither key is lost (the
+            // alphabet split layout has no 🌐 slot, as before).
+            listOf(
+                if (showSwitchKey) {
                     switchKeySlot(showSwitchKey).let {
-                        Key(it.label, it.action, weight = 1.2f, functional = it.functional)
-                    },
-                ),
-                comma = mozc("、", ',', weight = 1.2f),
-                spaceLabel = LABEL_SPACE,
-                period = mozc("。", '.', weight = 1.05f),
+                        Key(it.label, it.action, weight = 1.35f, functional = it.functional)
+                    }
+                } else {
+                    fn(LABEL_SHIFT, FunctionKey.SHIFT, weight = 1.35f)
+                },
+            ) +
+                "zxcv".map { mozc(it.toString(), it) } + spacer(spacerWeight) +
+                "vbnm".map { mozc(it.toString(), it) } +
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.35f, repeatable = true),
+            qwertySplitBottomRow(
+                comma = mozc("、", ','),
+                spaceLabel = "日本語",
+                period = mozc("。", '.'),
                 spacerWeight = spacerWeight,
             ),
         ),
@@ -861,23 +907,24 @@ object KeyboardLayouts {
 
     private fun alphabetSplit(showSwitchKey: Boolean, spacerWeight: Float) = KeyboardLayout(
         rows = listOf(
-            textRow("12345") + spacer(spacerWeight) + textRow("67890"),
-            textRow("qwert") + spacer(spacerWeight) + textRow("yuiop"),
-            textRow("asdfg") + spacer(spacerWeight) + textRow("ghjkl"),
-            // Shift / ⌫ about 1.4x the letter keys, inside the same block
-            // width: the inner v/b boundary does not move.
-            listOf(fn(LABEL_SHIFT, FunctionKey.SHIFT, weight = 1.3f)) +
-                "zxcv".map { text(it.toString(), weight = 0.925f) } + spacer(spacerWeight) +
-                "vbnm".map { text(it.toString(), weight = 0.925f) } +
-                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.3f, repeatable = true),
+            "12345".map { text(it.toString(), weight = 1.07f) } + spacer(spacerWeight) +
+                "67890".map { text(it.toString(), weight = 1.07f) },
+            "qwert".map { text(it.toString(), weight = 1.07f) } + spacer(spacerWeight) +
+                "yuiop".map { text(it.toString(), weight = 1.07f) },
+            // Offset by 0.35 onto the bottom row's columns (see above);
+            // the trailing offset keeps l inside the ⏎ column.
+            listOf(spacer(0.35f)) +
+                "asdfg".map { text(it.toString()) } + spacer(spacerWeight) +
+                "ghjkl".map { text(it.toString()) } +
+                listOf(spacer(0.35f)),
+            listOf(fn(LABEL_SHIFT, FunctionKey.SHIFT, weight = 1.35f)) +
+                "zxcv".map { text(it.toString()) } + spacer(spacerWeight) +
+                "vbnm".map { text(it.toString()) } +
+                fn(LABEL_BACKSPACE, FunctionKey.BACKSPACE, weight = 1.35f, repeatable = true),
             qwertySplitBottomRow(
-                left = listOf(
-                    cycleKey(weight = 1.2f),
-                    fn("記号", FunctionKey.MODE_SYMBOL, weight = 1.2f),
-                ),
-                comma = text(",", weight = 1.2f),
-                spaceLabel = "space",
-                period = text(".", weight = 1.05f),
+                comma = text(","),
+                spaceLabel = "English",
+                period = text("."),
                 spacerWeight = spacerWeight,
             ),
         ),

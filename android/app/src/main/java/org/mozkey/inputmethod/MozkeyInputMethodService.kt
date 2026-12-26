@@ -883,8 +883,18 @@ class MozkeyInputMethodService :
             resolveBracketPair(BracketPairState.Event.OTHER_INPUT)
         }
         when (action) {
-            is KeyAction.MozcChar ->
-                sendMozcKey(MozcMessages.charKey(action.code), isCharacter = true)
+            is KeyAction.MozcChar -> {
+                // Shift on the kana QWERTY layout (split, Gboard-style)
+                // sends the romaji letter uppercase; a one-shot Shift
+                // is spent by that letter, like the alphabet layout.
+                val shifted = shift != ShiftState.OFF && mode == KeyboardMode.KANA_QWERTY
+                val code = KeyboardLayouts.mozcCodeWithShift(action.code, shifted)
+                sendMozcKey(MozcMessages.charKey(code), isCharacter = true)
+                if (shifted && code != action.code && shift == ShiftState.ONCE) {
+                    shift = ShiftState.OFF
+                    updateKeyboard()
+                }
+            }
             // Turn flick outputs: each code goes through Mozc in order, exactly as if typed.
             is KeyAction.MozcSequence ->
                 for (code in action.codes) sendMozcKey(MozcMessages.charKey(code), isCharacter = true)
@@ -1082,12 +1092,17 @@ class MozkeyInputMethodService :
             FunctionKey.MODE_ALPHABET -> switchMode(KeyboardMode.ALPHABET)
             FunctionKey.MODE_SYMBOL -> switchMode(KeyboardMode.SYMBOL_1)
             FunctionKey.MODE_NUMBER -> switchMode(KeyboardMode.NUMBER)
+            // あa1 cycle: kana -> alphabet -> number -> kana, except
+            // while the left-number split variant is on show, where it
+            // only toggles kana (left-number) <-> alphabet. The label
+            // stays あa1 either way.
             FunctionKey.MODE_CYCLE -> switchMode(
-                when {
-                    isKanaMode -> KeyboardMode.ALPHABET
-                    mode == KeyboardMode.ALPHABET -> KeyboardMode.NUMBER
-                    else -> kanaMode()
-                }
+                KeyboardLayouts.cycleTarget(
+                    current = mode,
+                    kanaMode = kanaMode(),
+                    leftNumberActive = kanaLeftNumber && splitActive() &&
+                        !prefs.showImeSwitchKey,
+                )
             )
             FunctionKey.SYMBOL_PAGE ->
                 switchMode(if (mode == KeyboardMode.SYMBOL_1) KeyboardMode.SYMBOL_2 else KeyboardMode.SYMBOL_1)

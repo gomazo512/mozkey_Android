@@ -36,13 +36,23 @@ class LayoutInvariantTest {
                                 (mode == KeyboardMode.ALPHABET || mode == KeyboardMode.KANA_QWERTY ||
                                     mode == KeyboardMode.NUMBER ||
                                     mode == KeyboardMode.SYMBOL_1 || mode == KeyboardMode.SYMBOL_2)
+                            // Split QWERTY row 3 also carries the 0.35
+                            // offsets that put it on the bottom row's
+                            // columns (left edge, and the right edge in
+                            // the alphabet layout).
+                            val offsets = if (split && mode.isQwerty && rowIndex == 2) {
+                                if (mode == KeyboardMode.ALPHABET) 2 else 1
+                            } else 0
                             assertEquals(
                                 "$name row=${row.map { it.label }}",
-                                if (split && !centralSpace) 1 else 0, spacers,
+                                (if (split && !centralSpace) 1 else 0) + offsets, spacers,
                             )
                             if (split && !centralSpace) {
-                                // The spacer sits between the two thumb blocks, not at an edge.
-                                val index = row.indexOfFirst { it.invisible }
+                                // The central spacer (the wide one) sits
+                                // between the two thumb blocks, not at an edge.
+                                val index = row.indices.maxByOrNull {
+                                    if (row[it].invisible) row[it].weight else 0f
+                                } ?: -1
                                 assertTrue(name, index in 1 until row.lastIndex)
                             }
                         }
@@ -212,6 +222,38 @@ class LayoutInvariantTest {
     }
 
     @Test
+    fun cycleTargetSkipsNumberPadWhileLeftNumberActive() {
+        // Normal cycle: kana -> alphabet -> number -> kana.
+        for (kana in listOf(KeyboardMode.KANA_FLICK, KeyboardMode.KANA_QWERTY)) {
+            assertEquals(KeyboardMode.ALPHABET,
+                KeyboardLayouts.cycleTarget(kana, kana, leftNumberActive = false))
+            assertEquals(KeyboardMode.NUMBER,
+                KeyboardLayouts.cycleTarget(
+                    KeyboardMode.ALPHABET, kana, leftNumberActive = false))
+            assertEquals(kana,
+                KeyboardLayouts.cycleTarget(
+                    KeyboardMode.NUMBER, kana, leftNumberActive = false))
+        }
+        // Left-number variant on show: あa1 only toggles kana
+        // (left-number) <-> alphabet, never the number pad. The label
+        // stays あa1 (checked in cycleKeyLabelAndHighlightedSegmentFollowMode).
+        assertEquals(KeyboardMode.ALPHABET,
+            KeyboardLayouts.cycleTarget(
+                KeyboardMode.KANA_FLICK, KeyboardMode.KANA_FLICK,
+                leftNumberActive = true))
+        assertEquals(KeyboardMode.KANA_FLICK,
+            KeyboardLayouts.cycleTarget(
+                KeyboardMode.ALPHABET, KeyboardMode.KANA_FLICK,
+                leftNumberActive = true))
+        // From the number pad (reached by a field's starting mode or
+        // 1234) the cycle still returns to kana.
+        assertEquals(KeyboardMode.KANA_FLICK,
+            KeyboardLayouts.cycleTarget(
+                KeyboardMode.NUMBER, KeyboardMode.KANA_FLICK,
+                leftNumberActive = true))
+    }
+
+    @Test
     fun symbolSplitKeepsEverySymbol() {
         // Split page 1 follows Gboard, so symbols move between pages; the
         // union of both split pages must keep every non-split symbol.
@@ -275,24 +317,103 @@ class LayoutInvariantTest {
     }
 
     @Test
-    fun qwertySplitBottomRowHasOneCentralSpaceAndKeepsKeys() {
+    fun qwertySplitFollowsGboardBottomRowGrid() {
+        // Gboard's split QWERTY, laid out on the bottom row's grid:
+        // あa1 ?123 , central space . ◀ ▶ ⏎, with the rows above aligned
+        // to those columns and g / v duplicated on both blocks.
         for (mode in listOf(KeyboardMode.ALPHABET, KeyboardMode.KANA_QWERTY)) {
-            val layout = KeyboardLayouts.forMode(mode, split = true)
-            val bottom = layout.rows.last()
-            assertEquals("$mode", 1, functionKeys(layout, FunctionKey.SPACE))
-            val space = bottom.single { (it.action as? KeyAction.Function)?.key == FunctionKey.SPACE }
-            // The space spans the central blank: wider than any other key,
-            // starting left of centre and ending right of it.
-            val total = bottom.sumOf { it.weight.toDouble() }
-            val start = bottom.takeWhile { it !== space }.sumOf { it.weight.toDouble() }
-            assertTrue("$mode start=$start total=$total", start < total / 2)
-            assertTrue("$mode end=${start + space.weight}", start + space.weight > total / 2)
-            // No key function lost versus the non-split layout.
-            fun functions(split: Boolean) = KeyboardLayouts.forMode(mode, split = split)
-                .rows.flatten().mapNotNull { (it.action as? KeyAction.Function)?.key }.toSet()
-            assertTrue("$mode lost ${functions(false) - functions(true)}",
-                functions(true).containsAll(functions(false)))
+            for (switchKey in listOf(true, false)) {
+                for (spacerWeight in listOf(0.5f, 2.5f, 5.0f)) {
+                    val name = "$mode switchKey=$switchKey spacer=$spacerWeight"
+                    val layout = KeyboardLayouts.forMode(
+                        mode, switchKey, split = true, spacerWeight = spacerWeight)
+                    // Every row totals the same, so columns line up at
+                    // any central-blank width.
+                    val totals = layout.rows.map { row -> row.sumOf { it.weight.toDouble() } }
+                    assertTrue("$name totals=$totals",
+                        totals.all { kotlin.math.abs(it - totals.first()) < 0.001 })
+                    assertEquals(name, 10.7 + spacerWeight, totals.first(), 0.001)
+                    val bottom = layout.rows.last()
+                    assertEquals(name,
+                        listOf("あa1", "?123",
+                            if (mode == KeyboardMode.ALPHABET) "," else "、",
+                            if (mode == KeyboardMode.ALPHABET) "English" else "日本語",
+                            if (mode == KeyboardMode.ALPHABET) "." else "。",
+                            "◀", "▶", "⏎"),
+                        bottom.map { it.label })
+                    assertEquals(name, 1, functionKeys(layout, FunctionKey.SPACE))
+                    assertEquals(name, FunctionKey.MODE_SYMBOL,
+                        (bottom[1].action as KeyAction.Function).key)
+                    assertEquals(name, FunctionKey.LEFT,
+                        (bottom[5].action as KeyAction.Function).key)
+                    assertEquals(name, FunctionKey.RIGHT,
+                        (bottom[6].action as KeyAction.Function).key)
+                    // Column boundaries of the bottom row are the grid:
+                    // row 4's Shift/🌐, z, x, c and the right block's
+                    // b, n, m, ⌫ start exactly on bottom boundaries.
+                    fun starts(row: List<Key>): List<Double> {
+                        var x = 0.0
+                        return row.map { val start = x; x += it.weight; start }
+                    }
+                    val grid = starts(bottom)
+                    fun onGrid(x: Double) = grid.any { kotlin.math.abs(it - x) < 0.001 }
+                    val row4 = layout.rows[3]
+                    for (label in listOf("z", "x", "c", "b", "n", "m", "⌫")) {
+                        val index = row4.indexOfFirst { it.label == label }
+                        assertTrue("$name $label at ${starts(row4)[index]} grid=$grid",
+                            onGrid(starts(row4)[index]))
+                    }
+                    // Row 3 is offset onto the same grid: s, d, f and
+                    // h, j, k start on bottom boundaries, g is on both
+                    // blocks, and kana keeps ー inside the ⏎ column.
+                    val row3 = layout.rows[2]
+                    for (label in listOf("s", "d", "f", "h", "j", "k")) {
+                        val index = row3.indexOfFirst { it.label == label }
+                        assertTrue("$name $label at ${starts(row3)[index]} grid=$grid",
+                            onGrid(starts(row3)[index]))
+                    }
+                    assertEquals(name, 2, row3.count { it.label == "g" })
+                    assertEquals(name, 2, row4.count { it.label == "v" })
+                    if (mode == KeyboardMode.KANA_QWERTY) {
+                        assertEquals(name, 1, row3.count { it.label == "ー" })
+                        assertEquals(name, 1, row3.count { it.label == "l" })
+                    }
+                    // Wide keys are 1.35, letters 1 (rows 3-4) / 1.07
+                    // (rows 1-2 spread over the same 5.35 block).
+                    assertEquals(name, 1.35f, bottom.first().weight, 0.001f)
+                    assertEquals(name, 1.35f, bottom.last().weight, 0.001f)
+                    assertEquals(name, 1.35f, row4.first().weight, 0.001f)
+                    assertEquals(name, 1.35f, row4.last().weight, 0.001f)
+                    assertTrue(name, layout.rows[0].filter { !it.invisible }
+                        .all { it.weight == 1.07f })
+                    assertTrue(name, layout.rows[1].filter { !it.invisible }
+                        .all { it.weight == 1.07f })
+                    // Row 4's left wide key: Shift, except kana QWERTY
+                    // with 🌐 shown, where 🌐 takes the slot so neither
+                    // key is lost.
+                    val wideLeft = (row4.first().action as KeyAction.Function).key
+                    assertEquals(name,
+                        if (mode == KeyboardMode.KANA_QWERTY && switchKey) {
+                            FunctionKey.SWITCH_IME
+                        } else {
+                            FunctionKey.SHIFT
+                        }, wideLeft)
+                    // No key function lost versus the non-split layout
+                    // (the alphabet split layout never had a 🌐 slot).
+                    fun functions(split: Boolean) = KeyboardLayouts.forMode(
+                        mode, switchKey, split = split)
+                        .rows.flatten().mapNotNull { (it.action as? KeyAction.Function)?.key }.toSet()
+                    assertTrue("$name lost ${functions(false) - functions(true)}",
+                        functions(true).containsAll(functions(false)))
+                }
+            }
         }
+        // Shift sends kana QWERTY romaji uppercase, nothing else.
+        assertEquals('A'.code, KeyboardLayouts.mozcCodeWithShift('a'.code, true))
+        assertEquals('Z'.code, KeyboardLayouts.mozcCodeWithShift('z'.code, true))
+        assertEquals('a'.code, KeyboardLayouts.mozcCodeWithShift('a'.code, false))
+        assertEquals('-'.code, KeyboardLayouts.mozcCodeWithShift('-'.code, true))
+        assertEquals(','.code, KeyboardLayouts.mozcCodeWithShift(','.code, true))
     }
 
     @Test
@@ -324,25 +445,6 @@ class LayoutInvariantTest {
         val zero = bottom[4]
         assertEquals(listOf("~", "…", "@", "*"),
             zero.flicks.filterNotNull().map { (it.action as KeyAction.Text).text })
-    }
-
-    @Test
-    fun qwertySplitShiftAndBackspaceAreWiderInsideSameBlock() {
-        for (mode in listOf(KeyboardMode.ALPHABET, KeyboardMode.KANA_QWERTY)) {
-            val layout = KeyboardLayouts.forMode(mode, split = true)
-            val row = layout.rows[3]
-            val spacerIndex = row.indexOfFirst { it.invisible }
-            assertEquals("$mode spacer", 2.5f, row[spacerIndex].weight, 0.001f)
-            // Each thumb block keeps its old total width (5), so the inner
-            // v/b boundary does not move.
-            assertEquals("$mode left block", 5.0,
-                row.take(spacerIndex).sumOf { it.weight.toDouble() }, 0.001)
-            assertEquals("$mode right block", 5.0,
-                row.drop(spacerIndex + 1).sumOf { it.weight.toDouble() }, 0.001)
-            val letter = row[1].weight
-            assertTrue("$mode left wide", row.first().weight / letter in 1.35f..1.45f)
-            assertTrue("$mode backspace wide", row.last().weight / letter in 1.35f..1.45f)
-        }
     }
 
     @Test
@@ -690,7 +792,14 @@ class LayoutInvariantTest {
                     if (mode == KeyboardMode.KANA_FLICK) spacerWeight * 1.25f else spacerWeight
                 for (row in layout.rows) {
                     for (key in row.filter { it.invisible }) {
-                        assertEquals("$mode spacer=$spacerWeight", expectedSpacer, key.weight, 0.001f)
+                        // The split QWERTY row-3 offsets stay 0.35;
+                        // every other invisible key is the central spacer.
+                        val expected = if (mode.isQwerty && key.weight == 0.35f) {
+                            0.35f
+                        } else {
+                            expectedSpacer
+                        }
+                        assertEquals("$mode spacer=$spacerWeight", expected, key.weight, 0.001f)
                     }
                 }
                 // Central space keys (bottom row) grow/shrink with the spacer.
