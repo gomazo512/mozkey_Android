@@ -1,6 +1,10 @@
 package org.mozkey.inputmethod.settings
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.mozkey.inputmethod.keyboard.KeyboardMode
+import org.mozkey.inputmethod.keyboard.isQwerty
 import org.junit.Test
 
 /** Per-screen size memory and the size-adjust bar's drag math. */
@@ -35,6 +39,19 @@ class SizeAdjustTest {
         )) {
             assertEquals(key, true, key in Prefs.KEYBOARD_SIZE_KEYS)
         }
+    }
+
+    @Test
+    fun qwertyModesNeverDock() {
+        // 左右寄せ (side dock) is disabled for QWERTY layouts: kana
+        // romaji and alphabet always stay full width. Flick, number
+        // and symbol modes keep the dock.
+        assertTrue(KeyboardMode.KANA_QWERTY.isQwerty)
+        assertTrue(KeyboardMode.ALPHABET.isQwerty)
+        assertFalse(KeyboardMode.KANA_FLICK.isQwerty)
+        assertFalse(KeyboardMode.NUMBER.isQwerty)
+        assertFalse(KeyboardMode.SYMBOL_1.isQwerty)
+        assertFalse(KeyboardMode.SYMBOL_2.isQwerty)
     }
 
     @Test

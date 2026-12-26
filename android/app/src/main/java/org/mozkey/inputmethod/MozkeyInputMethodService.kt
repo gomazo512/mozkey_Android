@@ -57,6 +57,7 @@ import org.mozkey.inputmethod.keyboard.KeyAction
 import org.mozkey.inputmethod.keyboard.KeyboardLayout
 import org.mozkey.inputmethod.keyboard.KeyboardLayouts
 import org.mozkey.inputmethod.keyboard.KeyboardMode
+import org.mozkey.inputmethod.keyboard.isQwerty
 import org.mozkey.inputmethod.keyboard.KeyboardView
 import org.mozkey.inputmethod.keyboard.LatinVariants
 import org.mozkey.inputmethod.keyboard.LatinWordTracker
@@ -532,11 +533,15 @@ class MozkeyInputMethodService :
         bar.splitOn = prefs.splitKeyboard
         val widthText = when {
             splitActive() -> "中央 %.2f".format(effectiveSpacerWeight())
+            mode.isQwerty -> "全幅（QWERTY）"
             effectiveDock() == KeyboardDock.CENTER -> "全幅"
             else -> "幅 ${effectiveDockWidthPercent()}%"
         }
         bar.valueText = "高さ ${effectiveHeightPercent()}%・$widthText"
         bar.widthLabel = if (splitActive()) "◀ 中央幅 ▶" else "◀ 幅 ▶"
+        // QWERTY is always full width (no side dock), so the dock-width
+        // handle stands down there; split central width stays adjustable.
+        bar.widthEnabled = splitActive() || !mode.isQwerty
     }
 
     override fun onDragStart(handle: SizeAdjust.Handle) {
@@ -567,7 +572,7 @@ class MozkeyInputMethodService :
                         previewSpacerWeight = spacer
                         updateKeyboard()
                     }
-                } else {
+                } else if (!mode.isQwerty) {
                     val screenWidth = resources.displayMetrics.widthPixels.coerceAtLeast(1)
                     val result = SizeAdjust.dockFromWidthDrag(
                         dragStartDock, dragStartDockWidthPercent,
@@ -615,11 +620,18 @@ class MozkeyInputMethodService :
      * settings screen shows at once. While the split layout is in effect it
      * wins and the dock is ignored (the panel, candidate bar included, stays
      * full width); the dock applies again as soon as the screen narrows or
-     * the split setting is turned off.
+     * the split setting is turned off. QWERTY modes (kana romaji and
+     * alphabet) are likewise always full width: ten keys across leave no
+     * room to dock, so the setting is kept but ignored until a flick /
+     * number / symbol mode returns.
      */
     private fun applyDock() {
         val views = dockViews ?: return
-        val dock = if (splitActive()) KeyboardDock.CENTER else effectiveDock()
+        val dock = if (splitActive() || mode.isQwerty) {
+            KeyboardDock.CENTER
+        } else {
+            effectiveDock()
+        }
         val weights = dock.weights(effectiveDockWidthPercent())
         views.forEachIndexed { index, view ->
             val params = view.layoutParams as LinearLayout.LayoutParams
@@ -930,15 +942,21 @@ class MozkeyInputMethodService :
         val density = resources.displayMetrics.density
         fun dp(value: Float): Int = (value * density).toInt()
         lateinit var popup: PopupWindow
-        fun item(label: String, action: () -> Unit): TextView = TextView(this).apply {
+        fun item(
+            label: String,
+            enabled: Boolean = true,
+            action: () -> Unit,
+        ): TextView = TextView(this).apply {
             text = label
             textSize = 16f
-            setTextColor(theme.text)
+            setTextColor(if (enabled) theme.text else theme.hintText)
             setPadding(dp(20f), dp(14f), dp(28f), dp(14f))
-            isClickable = true
-            setOnClickListener {
-                popup.dismiss()
-                action()
+            isClickable = enabled
+            if (enabled) {
+                setOnClickListener {
+                    popup.dismiss()
+                    action()
+                }
             }
         }
         val menu = LinearLayout(this).apply {
@@ -955,13 +973,20 @@ class MozkeyInputMethodService :
                 if (prefs.splitKeyboard) "▦ タブレット分割：ON" else "▦ タブレット分割：OFF",
             ) { prefs.splitKeyboard = !prefs.splitKeyboard })
             // Dock side cycles 左寄せ → 中央 → 右寄せ on each tap, in
-            // sync with the settings screen (same preference).
+            // sync with the settings screen (same preference). QWERTY
+            // modes are always full width, so the item stands down
+            // there (greyed, setting kept for the other modes).
             addView(item(
-                "⇤ 左右寄せ：" + when (prefs.keyboardDock) {
-                    KeyboardDock.LEFT -> "左寄せ"
-                    KeyboardDock.CENTER -> "中央"
-                    KeyboardDock.RIGHT -> "右寄せ"
+                if (mode.isQwerty) {
+                    "⇤ 左右寄せ：無効（QWERTY）"
+                } else {
+                    "⇤ 左右寄せ：" + when (prefs.keyboardDock) {
+                        KeyboardDock.LEFT -> "左寄せ"
+                        KeyboardDock.CENTER -> "中央"
+                        KeyboardDock.RIGHT -> "右寄せ"
+                    }
                 },
+                enabled = !mode.isQwerty,
             ) {
                 prefs.keyboardDock = when (prefs.keyboardDock) {
                     KeyboardDock.LEFT -> KeyboardDock.CENTER
@@ -1966,6 +1991,9 @@ class MozkeyInputMethodService :
             ))
         keyboard.setShifted(shift != ShiftState.OFF)
         keyboard.setCycleSegment(KeyboardLayouts.cycleSegmentFor(mode))
+        // Entering/leaving a QWERTY mode toggles the side dock.
+        applyDock()
+        refreshSizeAdjustBar()
         updateDynamicLabels()
     }
 

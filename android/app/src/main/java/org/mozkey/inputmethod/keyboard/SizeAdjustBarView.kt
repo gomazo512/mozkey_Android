@@ -66,6 +66,19 @@ class SizeAdjustBarView(context: Context) : View(context) {
             }
         }
 
+    /**
+     * False while a QWERTY mode is shown non-split: QWERTY is always
+     * full width, so the dock-width handle is greyed and inert (the
+     * split central-width handle stays enabled).
+     */
+    var widthEnabled: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     private val theme = Theme.from(context)
     private val density = resources.displayMetrics.density
 
@@ -119,6 +132,9 @@ class SizeAdjustBarView(context: Context) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 activeTarget = targetAt(event.x)
+                if (activeTarget == Target.WIDTH && !widthEnabled) {
+                    activeTarget = Target.NONE
+                }
                 downRawX = event.rawX
                 downRawY = event.rawY
                 dragging = false
@@ -181,7 +197,7 @@ class SizeAdjustBarView(context: Context) : View(context) {
         )
 
         // Width handle: ◀ 中央幅 ▶ (split) / ◀ 幅 ▶ (docked).
-        textPaint.color = theme.accent
+        textPaint.color = if (widthEnabled) theme.accent else theme.hintText
         textPaint.textSize = dp(13f)
         canvas.drawText(
             widthLabel,
