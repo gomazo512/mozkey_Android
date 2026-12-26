@@ -204,13 +204,19 @@ class KeyboardLayout(val rows: List<List<Key>>) {
 enum class KeyboardMode { KANA_FLICK, KANA_QWERTY, ALPHABET, NUMBER, SYMBOL_1, SYMBOL_2 }
 
 /**
- * QWERTY layouts (kana romaji and alphabet): ten keys across, so the
- * side dock (左右寄せ) never applies to them — they always stay full
- * width, like the split layout. The dock setting itself is kept and
- * applies again in the flick / number / symbol modes.
+ * QWERTY layouts (kana romaji and alphabet): ten keys across.
  */
 val KeyboardMode.isQwerty: Boolean
     get() = this == KeyboardMode.KANA_QWERTY || this == KeyboardMode.ALPHABET
+
+/**
+ * Modes where the side dock (左右寄せ) never applies — they always
+ * stay full width, like the split layout: QWERTY (ten keys across)
+ * and the symbol pages reached from QWERTY. The dock setting itself
+ * is kept and applies again in the flick / number modes.
+ */
+val KeyboardMode.isDockDisabled: Boolean
+    get() = isQwerty || this == KeyboardMode.SYMBOL_1 || this == KeyboardMode.SYMBOL_2
 
 object KeyboardLayouts {
 

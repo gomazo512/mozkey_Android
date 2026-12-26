@@ -57,6 +57,7 @@ import org.mozkey.inputmethod.keyboard.KeyAction
 import org.mozkey.inputmethod.keyboard.KeyboardLayout
 import org.mozkey.inputmethod.keyboard.KeyboardLayouts
 import org.mozkey.inputmethod.keyboard.KeyboardMode
+import org.mozkey.inputmethod.keyboard.isDockDisabled
 import org.mozkey.inputmethod.keyboard.isQwerty
 import org.mozkey.inputmethod.keyboard.KeyboardView
 import org.mozkey.inputmethod.keyboard.LatinVariants
@@ -534,14 +535,16 @@ class MozkeyInputMethodService :
         val widthText = when {
             splitActive() -> "中央 %.2f".format(effectiveSpacerWeight())
             mode.isQwerty -> "全幅（QWERTY）"
+            mode.isDockDisabled -> "全幅（記号）"
             effectiveDock() == KeyboardDock.CENTER -> "全幅"
             else -> "幅 ${effectiveDockWidthPercent()}%"
         }
         bar.valueText = "高さ ${effectiveHeightPercent()}%・$widthText"
         bar.widthLabel = if (splitActive()) "◀ 中央幅 ▶" else "◀ 幅 ▶"
-        // QWERTY is always full width (no side dock), so the dock-width
-        // handle stands down there; split central width stays adjustable.
-        bar.widthEnabled = splitActive() || !mode.isQwerty
+        // QWERTY and symbol modes are always full width (no side dock),
+        // so the dock-width handle stands down there; split central
+        // width stays adjustable.
+        bar.widthEnabled = splitActive() || !mode.isDockDisabled
     }
 
     override fun onDragStart(handle: SizeAdjust.Handle) {
@@ -572,7 +575,7 @@ class MozkeyInputMethodService :
                         previewSpacerWeight = spacer
                         updateKeyboard()
                     }
-                } else if (!mode.isQwerty) {
+                } else if (!mode.isDockDisabled) {
                     val screenWidth = resources.displayMetrics.widthPixels.coerceAtLeast(1)
                     val result = SizeAdjust.dockFromWidthDrag(
                         dragStartDock, dragStartDockWidthPercent,
@@ -621,13 +624,12 @@ class MozkeyInputMethodService :
      * wins and the dock is ignored (the panel, candidate bar included, stays
      * full width); the dock applies again as soon as the screen narrows or
      * the split setting is turned off. QWERTY modes (kana romaji and
-     * alphabet) are likewise always full width: ten keys across leave no
-     * room to dock, so the setting is kept but ignored until a flick /
-     * number / symbol mode returns.
+     * alphabet) and the symbol pages are likewise always full width, so
+     * the setting is kept but ignored until a flick / number mode returns.
      */
     private fun applyDock() {
         val views = dockViews ?: return
-        val dock = if (splitActive() || mode.isQwerty) {
+        val dock = if (splitActive() || mode.isDockDisabled) {
             KeyboardDock.CENTER
         } else {
             effectiveDock()
@@ -984,11 +986,11 @@ class MozkeyInputMethodService :
             ) { prefs.splitKeyboard = !prefs.splitKeyboard })
             // Dock side cycles 左寄せ → 中央 → 右寄せ on each tap, in
             // sync with the settings screen (same preference). QWERTY
-            // modes are always full width, so the item stands down
-            // there (greyed, setting kept for the other modes).
+            // and symbol modes are always full width, so the item stands
+            // down there (greyed, setting kept for the other modes).
             addView(item(
-                if (mode.isQwerty) {
-                    "⇤ 左右寄せ：無効（QWERTY）"
+                if (mode.isDockDisabled) {
+                    if (mode.isQwerty) "⇤ 左右寄せ：無効（QWERTY）" else "⇤ 左右寄せ：無効（記号）"
                 } else {
                     "⇤ 左右寄せ：" + when (prefs.keyboardDock) {
                         KeyboardDock.LEFT -> "左寄せ"
@@ -996,7 +998,7 @@ class MozkeyInputMethodService :
                         KeyboardDock.RIGHT -> "右寄せ"
                     }
                 },
-                enabled = !mode.isQwerty,
+                enabled = !mode.isDockDisabled,
             ) {
                 prefs.keyboardDock = when (prefs.keyboardDock) {
                     KeyboardDock.LEFT -> KeyboardDock.CENTER
