@@ -79,8 +79,12 @@ class SizeAdjustBarView(context: Context) : View(context) {
     private enum class Target { SPLIT, WIDTH, CENTER, DONE, NONE }
 
     private var activeTarget = Target.NONE
-    private var downX = 0f
-    private var downY = 0f
+    // Drag origin in raw screen coordinates: the bar itself moves as
+    // the keyboard height/width changes, so view-relative coordinates
+    // would feed the movement back into the drag amount and make the
+    // height oscillate (ブルブル) under a still finger.
+    private var downRawX = 0f
+    private var downRawY = 0f
     private var dragging = false
 
     init {
@@ -115,8 +119,8 @@ class SizeAdjustBarView(context: Context) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 activeTarget = targetAt(event.x)
-                downX = event.x
-                downY = event.y
+                downRawX = event.rawX
+                downRawY = event.rawY
                 dragging = false
                 if (activeTarget == Target.NONE) return false
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -128,7 +132,7 @@ class SizeAdjustBarView(context: Context) : View(context) {
                     dragging = true
                     listener?.onDragStart(handle)
                 }
-                listener?.onDrag(handle, event.x - downX, event.y - downY)
+                listener?.onDrag(handle, event.rawX - downRawX, event.rawY - downRawY)
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {

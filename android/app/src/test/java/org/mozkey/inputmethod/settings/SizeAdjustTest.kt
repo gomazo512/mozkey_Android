@@ -82,23 +82,38 @@ class SizeAdjustTest {
     }
 
     @Test
-    fun widthDragRightIsWiderOnEitherSide() {
+    fun widthDragFreeEdgeFollowsFinger() {
+        // Docked left: the right edge moves, dragging right widens.
         assertEquals(
             SizeAdjust.DockDrag(KeyboardDock.LEFT, 85),
             SizeAdjust.dockFromWidthDrag(KeyboardDock.LEFT, 75, 10f),
         )
         assertEquals(
+            SizeAdjust.DockDrag(KeyboardDock.LEFT, 65),
+            SizeAdjust.dockFromWidthDrag(KeyboardDock.LEFT, 75, -10f),
+        )
+        // Docked right: the left edge moves, dragging left widens.
+        assertEquals(
             SizeAdjust.DockDrag(KeyboardDock.RIGHT, 85),
+            SizeAdjust.dockFromWidthDrag(KeyboardDock.RIGHT, 75, -10f),
+        )
+        assertEquals(
+            SizeAdjust.DockDrag(KeyboardDock.RIGHT, 65),
             SizeAdjust.dockFromWidthDrag(KeyboardDock.RIGHT, 75, 10f),
         )
-        // Clamped to the dock width range.
+        // Clamped to the dock width range (30-90 % of the full width).
+        assertEquals(30, Prefs.MIN_DOCK_WIDTH_PERCENT)
         assertEquals(
             SizeAdjust.DockDrag(KeyboardDock.RIGHT, Prefs.MAX_DOCK_WIDTH_PERCENT),
-            SizeAdjust.dockFromWidthDrag(KeyboardDock.RIGHT, 75, 20f),
+            SizeAdjust.dockFromWidthDrag(KeyboardDock.RIGHT, 75, -20f),
         )
         assertEquals(
             SizeAdjust.DockDrag(KeyboardDock.LEFT, Prefs.MIN_DOCK_WIDTH_PERCENT),
-            SizeAdjust.dockFromWidthDrag(KeyboardDock.LEFT, 75, -20f),
+            SizeAdjust.dockFromWidthDrag(KeyboardDock.LEFT, 75, -60f),
+        )
+        assertEquals(
+            SizeAdjust.DockDrag(KeyboardDock.RIGHT, Prefs.MIN_DOCK_WIDTH_PERCENT),
+            SizeAdjust.dockFromWidthDrag(KeyboardDock.RIGHT, 75, 60f),
         )
     }
 
@@ -109,14 +124,23 @@ class SizeAdjustTest {
             SizeAdjust.DockDrag(KeyboardDock.RIGHT, 80),
             SizeAdjust.dockFromWidthDrag(KeyboardDock.CENTER, 75, -20f),
         )
+        // Dragging right from full width docks left at the remaining width.
+        assertEquals(
+            SizeAdjust.DockDrag(KeyboardDock.LEFT, 80),
+            SizeAdjust.dockFromWidthDrag(KeyboardDock.CENTER, 75, 20f),
+        )
         // A small pull does nothing yet; a huge pull clamps to the minimum width.
         assertEquals(
             SizeAdjust.DockDrag(KeyboardDock.CENTER, 75),
             SizeAdjust.dockFromWidthDrag(KeyboardDock.CENTER, 75, -1f),
         )
         assertEquals(
+            SizeAdjust.DockDrag(KeyboardDock.CENTER, 75),
+            SizeAdjust.dockFromWidthDrag(KeyboardDock.CENTER, 75, 1f),
+        )
+        assertEquals(
             SizeAdjust.DockDrag(KeyboardDock.RIGHT, Prefs.MIN_DOCK_WIDTH_PERCENT),
-            SizeAdjust.dockFromWidthDrag(KeyboardDock.CENTER, 75, -60f),
+            SizeAdjust.dockFromWidthDrag(KeyboardDock.CENTER, 75, -80f),
         )
     }
 }

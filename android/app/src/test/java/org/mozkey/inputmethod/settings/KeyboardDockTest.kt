@@ -22,7 +22,7 @@ class KeyboardDockTest {
 
     @Test
     fun widthIsClampedToTheAllowedRange() {
-        assertArrayEquals(floatArrayOf(0f, 60f, 40f), KeyboardDock.LEFT.weights(10), 0f)
+        assertArrayEquals(floatArrayOf(0f, 30f, 70f), KeyboardDock.LEFT.weights(10), 0f)
         assertArrayEquals(floatArrayOf(10f, 90f, 0f), KeyboardDock.RIGHT.weights(100), 0f)
     }
 

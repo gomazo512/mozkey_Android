@@ -337,7 +337,7 @@ class Prefs(context: Context) {
             }
         }
         const val DEFAULT_DOCK_WIDTH_PERCENT = 75
-        const val MIN_DOCK_WIDTH_PERCENT = 60
+        const val MIN_DOCK_WIDTH_PERCENT = 30
         const val MAX_DOCK_WIDTH_PERCENT = 90
         const val KEY_CANDIDATE_ROWS = "candidate_rows"
         const val DEFAULT_CANDIDATE_ROWS = 1

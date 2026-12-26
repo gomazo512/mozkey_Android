@@ -75,28 +75,35 @@ object SizeAdjust {
 
     /**
      * Dock side and width after dragging the bar's width handle
-     * (◀ 幅 ▶) by [dxPercent] percent of the screen width: right is
-     * wider, left is narrower, whichever side the keyboard is docked
-     * to. From center (full width), dragging left past
-     * [CENTER_START_THRESHOLD_PERCENT] starts docking to the right at
-     * the remaining width, so width adjustment can begin without
-     * visiting the settings first (the side can be changed there).
+     * (◀ 幅 ▶) by [dxPercent] percent of the screen width. The free
+     * edge follows the finger: docked left, dragging right widens;
+     * docked right, dragging left widens (the panel's left edge is
+     * the one that moves). From center (full width), dragging left
+     * past [CENTER_START_THRESHOLD_PERCENT] starts docking to the
+     * right at the remaining width, and dragging right starts
+     * docking to the left, so width adjustment can begin without
+     * visiting the settings first.
      */
     fun dockFromWidthDrag(
         startDock: KeyboardDock,
         startWidthPercent: Int,
         dxPercent: Float,
     ): DockDrag = when (startDock) {
-        KeyboardDock.LEFT, KeyboardDock.RIGHT -> DockDrag(
+        KeyboardDock.LEFT -> DockDrag(
             startDock,
             clampDockWidth(startWidthPercent + dxPercent.roundToInt()),
         )
-        KeyboardDock.CENTER ->
-            if (dxPercent <= -CENTER_START_THRESHOLD_PERCENT) {
+        KeyboardDock.RIGHT -> DockDrag(
+            startDock,
+            clampDockWidth(startWidthPercent - dxPercent.roundToInt()),
+        )
+        KeyboardDock.CENTER -> when {
+            dxPercent <= -CENTER_START_THRESHOLD_PERCENT ->
                 DockDrag(KeyboardDock.RIGHT, clampDockWidth(100 + dxPercent.roundToInt()))
-            } else {
-                DockDrag(KeyboardDock.CENTER, startWidthPercent)
-            }
+            dxPercent >= CENTER_START_THRESHOLD_PERCENT ->
+                DockDrag(KeyboardDock.LEFT, clampDockWidth(100 - dxPercent.roundToInt()))
+            else -> DockDrag(KeyboardDock.CENTER, startWidthPercent)
+        }
     }
 
     const val CENTER_START_THRESHOLD_PERCENT = 2f

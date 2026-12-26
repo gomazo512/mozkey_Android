@@ -550,9 +550,12 @@ class MozkeyInputMethodService :
         val density = resources.displayMetrics.density
         when (handle) {
             SizeAdjust.Handle.CENTER -> {
-                previewHeightPercent =
+                val percent =
                     SizeAdjust.heightFromDrag(dragStartHeightPercent, dyPx / density)
-                applyHeight()
+                if (percent != previewHeightPercent) {
+                    previewHeightPercent = percent
+                    applyHeight()
+                }
             }
             SizeAdjust.Handle.LEFT, SizeAdjust.Handle.RIGHT -> {
                 val panelWidth = (dockViews?.get(1)?.width ?: 0).coerceAtLeast(1)
@@ -570,9 +573,13 @@ class MozkeyInputMethodService :
                         dragStartDock, dragStartDockWidthPercent,
                         dxPx / screenWidth * 100f,
                     )
-                    previewDock = result.dock
-                    previewDockWidthPercent = result.widthPercent
-                    applyDock()
+                    if (result.dock != previewDock ||
+                        result.widthPercent != previewDockWidthPercent
+                    ) {
+                        previewDock = result.dock
+                        previewDockWidthPercent = result.widthPercent
+                        applyDock()
+                    }
                 }
             }
         }
@@ -947,6 +954,21 @@ class MozkeyInputMethodService :
             addView(item(
                 if (prefs.splitKeyboard) "▦ タブレット分割：ON" else "▦ タブレット分割：OFF",
             ) { prefs.splitKeyboard = !prefs.splitKeyboard })
+            // Dock side cycles 左寄せ → 中央 → 右寄せ on each tap, in
+            // sync with the settings screen (same preference).
+            addView(item(
+                "⇤ 左右寄せ：" + when (prefs.keyboardDock) {
+                    KeyboardDock.LEFT -> "左寄せ"
+                    KeyboardDock.CENTER -> "中央"
+                    KeyboardDock.RIGHT -> "右寄せ"
+                },
+            ) {
+                prefs.keyboardDock = when (prefs.keyboardDock) {
+                    KeyboardDock.LEFT -> KeyboardDock.CENTER
+                    KeyboardDock.CENTER -> KeyboardDock.RIGHT
+                    KeyboardDock.RIGHT -> KeyboardDock.LEFT
+                }
+            })
         }
         popup = PopupWindow(
             menu,
