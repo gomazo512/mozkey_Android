@@ -95,6 +95,7 @@ class SettingsActivity : Activity() {
                 },
                 trimFlickRow,
                 turnNumbersRow,
+                spaceWidthRow(),
                 ui.toggleRow(
                     getString(R.string.settings_live_conversion), getString(R.string.settings_live_conversion_note),
                     prefs.liveConversion,
@@ -317,6 +318,20 @@ class SettingsActivity : Activity() {
             addView(reset)
         }
         return ui.block(label, slider, resetRow)
+    }
+
+    /**
+     * 空白キー: full-width (default) or half-width, for the kana keyboards with nothing
+     * composed. Every kana layout, so never greyed out.
+     */
+    private fun spaceWidthRow(): View {
+        val widths = listOf(SpaceWidth.FULL, SpaceWidth.HALF)
+        return ui.choiceRow(
+            getString(R.string.settings_space_width),
+            getString(R.string.settings_space_width_note),
+            listOf(getString(R.string.settings_space_width_full), getString(R.string.settings_space_width_half)),
+            widths.indexOf(prefs.spaceWidth),
+        ) { index -> prefs.spaceWidth = widths[index] }
     }
 
     /**

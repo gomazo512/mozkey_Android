@@ -46,6 +46,7 @@ import org.mozkey.inputmethod.engine.LeftNumberState
 import org.mozkey.inputmethod.engine.MozcEngine
 import org.mozkey.inputmethod.engine.MozcMessages
 import org.mozkey.inputmethod.engine.PhraseHistory
+import org.mozkey.inputmethod.engine.SpaceKey
 import org.mozkey.inputmethod.keyboard.CandidateBarView
 import org.mozkey.inputmethod.keyboard.CandidatePacking
 import org.mozkey.inputmethod.keyboard.ClipboardHistory
@@ -794,6 +795,11 @@ class MozkeyInputMethodService :
             config.useZenzLiveCorrection = zenzActive
             config.zenzLiveCorrectionTimeoutMsec = timeout
             config.incognitoMode = incognito
+            // 空白 with nothing composed (SpaceKey): only Precomposition's InsertSpace reads it.
+            config.spaceCharacterForm = when (SpaceKey.mozcForm(prefs.spaceWidth)) {
+                SpaceKey.MozcForm.FOLLOW_INPUT_MODE -> Config.FundamentalCharacterForm.FUNDAMENTAL_INPUT_MODE
+                SpaceKey.MozcForm.HALF_WIDTH -> Config.FundamentalCharacterForm.FUNDAMENTAL_HALF_WIDTH
+            }
         }
     }
 
@@ -1067,12 +1073,13 @@ class MozkeyInputMethodService :
                     latinWord.backspace()
                     showLatinVariants()
                 }
-            FunctionKey.SPACE ->
-                if (isKanaMode && engine.isReady) {
-                    sendMozcKey(MozcMessages.specialKey(MozcKeyEvent.SpecialKey.SPACE))
-                } else {
-                    commitDirect(" ")
-                }
+            // Composing: Mozc converts / moves to the next candidate. Nothing composed:
+            // Mozc inserts the space in the width of the setting (config, SpaceKey);
+            // a half-width one comes back unconsumed and handleUnconsumed commits it.
+            FunctionKey.SPACE -> when (SpaceKey.route(isKanaMode, engine.isReady)) {
+                SpaceKey.Route.MOZC -> sendMozcKey(MozcMessages.specialKey(MozcKeyEvent.SpecialKey.SPACE))
+                SpaceKey.Route.DIRECT_HALF -> commitDirect(" ")
+            }
             FunctionKey.ENTER ->
                 if (composing) sendMozcKey(MozcMessages.specialKey(MozcKeyEvent.SpecialKey.VIRTUAL_ENTER))
                 else {
